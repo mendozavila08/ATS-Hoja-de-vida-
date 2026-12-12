@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CVMatch · Análisis ATS de hojas de vida</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!--
+  CONFIGURACIÓN (pasos completos al final del archivo, en el comentario "INSTRUCCIONES"):
+  1) Pega tu firebaseConfig  2) Define AI_ENDPOINT (backend seguro)  3) Publica firestore.rules y storage.rules
+-->
+<style>
+:root{--navy:#12294d;--navy2:#1d3f73;--bg:#f4f6fa;--card:#fff;--line:#dde3ee;--tx:#1b2433;--mut:#5b6678;--ok:#1f8a4c;--blue:#2563b0;--warn:#d9731a;--bad:#c62f3a}
+*{box-sizing:border-box}body{margin:0;font-family:'IBM Plex Sans',system-ui,sans-serif;background:var(--bg);color:var(--tx);line-height:1.5}
+button,input,select,textarea{font:inherit}
+.app{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
+nav.side{background:var(--navy);color:#fff;padding:18px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
+nav.side h1{font-size:19px;margin:0 8px 14px}
+nav.side button.tab{background:none;border:0;color:#cfd9ee;text-align:left;padding:10px 12px;border-radius:8px;cursor:pointer}
+nav.side button.tab:hover,nav.side button.tab.on{background:var(--navy2);color:#fff}
+.sp{flex:1}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--bad);margin-right:6px}.dot.ok{background:#3ddc84}
+main{padding:24px;max-width:1150px;width:100%}
+h2{margin:0 0 14px;color:var(--navy)}h3{margin:0 0 8px;color:var(--navy);font-size:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:0 1px 3px rgba(18,41,77,.06);margin-bottom:14px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.stat b{display:block;font-size:30px;color:var(--navy)}
+.btn{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:9px 16px;cursor:pointer;font-weight:500}
+.btn:hover{background:var(--navy2)}.btn.sec{background:#fff;color:var(--navy);border:1px solid var(--navy)}.btn.red{background:var(--bad)}.btn:disabled{opacity:.5;cursor:wait}
+.btn.sm{padding:4px 10px;font-size:13px}
+label{display:block;font-weight:500;font-size:14px;margin:10px 0 4px}
+input,select,textarea{width:100%;padding:9px;border:1px solid #b9c3d6;border-radius:8px;background:#fff;color:var(--tx)}
+textarea{min-height:140px;resize:vertical}
+:focus-visible{outline:3px solid #7aa7ee;outline-offset:2px}
+.drop{border:2px dashed #9fb0cf;border-radius:12px;padding:26px;text-align:center;background:#f9fbff;cursor:pointer}.drop.over{background:#e8f0ff}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1;min-width:160px}.row>.btn{flex:0 0 auto}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;color:#fff;white-space:nowrap}
+.b-ok{background:var(--ok)}.b-parcial{background:var(--warn)}.b-no{background:var(--bad)}.b-na{background:#7a8497}
+.alert{border-left:5px solid var(--bad);background:#fdecee;padding:10px 14px;border-radius:8px;margin-bottom:12px}
+.note{border-left:5px solid var(--blue);background:#eaf2fd;padding:10px 14px;border-radius:8px;margin-bottom:12px;font-size:14px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{background:#eef2f9;color:var(--navy)}
+.bar{height:10px;border-radius:6px;background:#e5eaf3;overflow:hidden}.bar i{display:block;height:100%}
+.chips span{display:inline-block;margin:2px;padding:2px 9px;border-radius:99px;font-size:13px;border:1px solid var(--line);background:#fff}
+.chips .f{border-color:var(--ok);color:var(--ok)}.chips .m{border-color:var(--bad);color:var(--bad)}.chips .w{border-color:var(--warn);color:var(--warn)}
+.diff{display:grid;grid-template-columns:1fr 1fr;gap:10px}.diff div{padding:8px;border-radius:8px;font-size:14px;white-space:pre-wrap}.o{background:#fdf0f0}.p{background:#eef8f1}
+.hide{display:none!important}
+#toast{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:50}
+#toast div{padding:10px 16px;border-radius:8px;color:#fff;background:var(--navy);box-shadow:0 4px 12px rgba(0,0,0,.2)}#toast .e{background:var(--bad)}#toast .s{background:var(--ok)}
+.auth{max-width:400px;margin:8vh auto;padding:0 16px}
+dialog{border:0;border-radius:12px;padding:20px;max-width:420px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:s .8s linear infinite;vertical-align:-2px;margin-right:6px}@keyframes s{to{transform:rotate(360deg)}}
+@media(max-width:800px){.app{grid-template-columns:1fr}nav.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap}nav.side h1{width:100%}.sp{display:none}.diff{grid-template-columns:1fr}main{padding:14px}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+</style>
+</head>
+<body>
+<div id="toast" aria-live="polite"></div>
+<div id="cfgWarn" class="note hide" style="margin:12px">Firebase no está configurado: pega tus credenciales en <code>firebaseConfig</code> (ver comentario «INSTRUCCIONES» al final del archivo).</div>
+
+<!-- ============ AUTENTICACIÓN ============ -->
+<div id="authView" class="auth hide">
+  <div class="card">
+    <h2 id="authTitle">Iniciar sesión</h2>
+    <form id="authForm">
+      <label for="em">Correo electrónico</label><input id="em" type="email" required autocomplete="email">
+      <label for="pw">Contraseña (mínimo 8 caracteres)</label><input id="pw" type="password" minlength="8" required autocomplete="current-password">
+      <label id="consentRow" class="hide" style="font-weight:400"><input id="consent" type="checkbox" style="width:auto"> Acepto el tratamiento de mis documentos únicamente para analizarlos y generar versiones optimizadas. Se conservan hasta que yo los elimine; no se usan para entrenar modelos ni se comparten con terceros. Puedo borrar todos mis datos en cualquier momento.</label>
+      <p><button class="btn" type="submit" id="authBtn">Entrar</button> <button class="btn sec" type="button" data-act="toggleAuth" id="authToggle">Crear cuenta</button></p>
+    </form>
+  </div>
+</div>
+
+<!-- ============ APLICACIÓN ============ -->
+<div class="app hide" id="appView">
+<nav class="side" aria-label="Navegación principal">
+  <h1>CVMatch</h1>
+  <button class="tab on" data-tab="dash">Panel principal</button>
+  <button class="tab" data-tab="nuevo">Nuevo análisis</button>
+  <button class="tab" data-tab="res">Resultados ATS</button>
+  <button class="tab" data-tab="opt">Optimización</button>
+  <button class="tab" data-tab="vis">Presentación visual</button>
+  <button class="tab" data-tab="hist">Historial</button>
+  <div class="sp"></div>
+  <div><span class="dot" id="dot"></span><span id="conn">Sin conexión</span></div>
+  <button class="tab" data-act="wipe">Eliminar todos mis datos</button>
+  <button class="tab" data-act="logout">Cerrar sesión</button>
+</nav>
+<main>
+
+<section id="t-dash">
+  <h2>Panel principal</h2>
+  <div class="grid" id="stats"></div>
+  <p><button class="btn" data-act="goNuevo">Nuevo análisis</button></p>
+  <h3>Últimos análisis</h3><div class="grid" id="recent"></div>
+</section>
+
+<section id="t-nuevo" class="hide">
+  <h2>Nuevo análisis</h2>
+  <div class="card">
+    <h3>A. Cargar hoja de vida</h3>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Cargar hoja de vida: arrastra un archivo o pulsa Enter">
+      Arrastra aquí tu hoja de vida (PDF o DOCX, máx. 5 MB)<br><button class="btn" type="button" data-act="pickCV" style="margin-top:8px">Cargar hoja de vida</button>
+    </div>
+    <input type="file" id="fileCV" accept=".pdf,.docx" class="hide">
+    <div id="cvInfo" class="note hide"></div>
+    <div id="cvPrev"></div>
+    <label for="cvText">Texto extraído (revísalo y corrige errores de lectura antes de analizar)</label>
+    <textarea id="cvText" placeholder="El texto de tu HV aparecerá aquí"></textarea>
+  </div>
+  <div class="card">
+    <h3>B. Información de la vacante</h3>
+    <div class="row">
+      <div><label for="jTitle">Nombre del cargo</label><input id="jTitle"></div>
+      <div><label for="jCo">Empresa</label><input id="jCo"></div>
+      <div><label for="jLoc">Ubicación</label><input id="jLoc"></div>
+      <div><label for="jMod">Modalidad de trabajo</label><select id="jMod"><option>Presencial</option><option>Híbrido</option><option>Remoto</option></select></div>
+    </div>
+    <label for="jText">Descripción de la vacante</label>
+    <textarea id="jText" style="min-height:200px"></textarea>
+    <input type="file" id="fileJob" accept=".pdf,.docx" class="hide">
+    <p class="row"><button class="btn sec" data-act="pickJob">Cargar descripción de vacante</button><button class="btn" id="btnReq" data-act="extractReqs">Identificar requisitos</button></p>
+  </div>
+  <div class="card hide" id="reqCard">
+    <h3>Requisitos detectados: revisa la clasificación</h3>
+    <div class="tw"><table><thead><tr><th>Requisito</th><th>Categoría</th><th>Clasificación</th></tr></thead><tbody id="reqBody"></tbody></table></div>
+    <p><button class="btn" id="btnAnalyze" data-act="analyze">Analizar compatibilidad</button> <span id="prog"></span></p>
+  </div>
+</section>
+
+<section id="t-res" class="hide"><h2>Resultados del análisis ATS</h2><div id="resBody"></div></section>
+<section id="t-opt" class="hide"><h2>Optimización y corrección</h2><div id="optBody"></div></section>
+<section id="t-vis" class="hide"><h2>Análisis de presentación visual</h2><div id="visBody"></div></section>
+
+<section id="t-hist" class="hide">
+  <h2>Historial y documentos</h2>
+  <div class="row card">
+    <div><label for="q">Buscar por cargo o empresa</label><input id="q"></div>
+    <div><label for="fLv">Compatibilidad</label><select id="fLv"><option value="">Todas</option><option value="g">Alta (85–100)</option><option value="b">Favorable (70–84)</option><option value="o">Parcial (50–69)</option><option value="r">Baja (0–49)</option></select></div>
+    <div><label for="fDt">Desde</label><input type="date" id="fDt"></div>
+  </div>
+  <div class="grid" id="histBody"></div>
+  <div id="cmp"></div>
+</section>
+</main>
+</div>
+
+<dialog id="dlg"><p id="dlgMsg"></p><div class="row" style="justify-content:flex-end"><button class="btn sec" id="dlgNo">Cancelar</button><button class="btn red" id="dlgYes">Eliminar</button></div></dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
+<script>
+/* ===================== CONFIGURACIÓN ===================== */
+// >>> Reemplaza los valores vacíos con los de Firebase Console > Configuración del proyecto > Tus apps (Web).
+const firebaseConfig = {
+  apiKey: "AIzaSyBxpqXXHcnvJ9DEypifLneLs30dyeYfNL8",
+  authDomain: "hoja-de-vida-ats.firebaseapp.com",
+  projectId: "hoja-de-vida-ats",
+  storageBucket: "hoja-de-vida-ats.firebasestorage.app",
+  messagingSenderId: "923667948899",
+  appId: "1:923667948899:web:5c3b1b50f83cd7dd279f56"
+};
+// >>> URL de TU backend seguro (p. ej. Cloud Function HTTPS). Aquí NUNCA va una API key de IA.
+const AI_ENDPOINT = "";   // PEGAR: https://REGION-PROYECTO.cloudfunctions.net/cvmatchAI
+// >>> Opcional: servicio que convierte DOCX→PDF (recibe el DOCX, devuelve application/pdf).
+const PDF_ENDPOINT = "";  // PEGAR (opcional)
+/* Contrato del backend: POST AI_ENDPOINT con cabecera Authorization: Bearer <ID token de Firebase> y JSON {action,...}:
+   parseJob  {jobText}                      -> {requirements:[{id,text,category,type:'obligatorio'|'deseable'}]}
+   parseResume {text}                       -> {sections:{contacto,perfil,experiencia,formacion,complementarios,certificaciones,habilidades,competencias,idiomas,herramientas,proyectos}}
+   compare   {resumeText,requirements}      -> {items:[{id,status:'ok'|'parcial'|'no'|'na',evidence(cita literal),notes,fix}],
+                                                keywords:{found,missing,weak,technical,visibility}, experience:[{aspect,verdict:'ok'|'parcial'|'no',detail}]}
+   optimize  {resumeText,requirements,items}-> {suggestions:[{id,section,original,proposed,reason,needsConfirmation:boolean}]}
+   compose   {resumeText,accepted,job}      -> {name,contact,sections:[{heading,lines:[{text,bold?,bullet?}]}]}
+   visual    {resumeText,storagePath}       -> {score,strengths:[],problems:[],recommendations:[],structure:[]}  (detección de tablas/columnas/cuadros de texto requiere analizar el archivo en el backend) */
+
+/* ===================== UTILIDADES ===================== */
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nz=t=>String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+const toast=(m,k='')=>{const d=document.createElement('div');d.className=k;d.textContent=m;$('#toast').append(d);setTimeout(()=>d.remove(),5000)};
+const ST={ok:['Cumple','b-ok'],parcial:['Cumple parcialmente','b-parcial'],no:['No se evidencia','b-no'],na:['No aplica','b-na']};
+const fmtD=t=>t?.toDate?t.toDate().toLocaleDateString('es'):'';
+const color=p=>p>=85?'#1f8a4c':p>=70?'#2563b0':p>=50?'#d9731a':'#c62f3a';
+const label=p=>p>=85?'Compatibilidad alta':p>=70?'Compatibilidad favorable con ajustes':p>=50?'Compatibilidad parcial':'Compatibilidad baja';
+const busy=(b,on,t)=>{b.disabled=on;if(on){b._t=b.innerHTML;b.innerHTML='<span class="spin"></span>'+(t||'Procesando…')}else b.innerHTML=b._t||b.innerHTML};
+function confirmDlg(msg){return new Promise(r=>{$('#dlgMsg').textContent=msg;const d=$('#dlg');d.showModal();$('#dlgYes').onclick=()=>{d.close();r(true)};$('#dlgNo').onclick=()=>{d.close();r(false)}})}
+const S={user:null,resumes:[],jobs:[],analyses:[],opts:[],cur:{},sel:null,unsub:[]}; // estado global; sel = análisis abierto
+
+/* ===================== FIREBASE ===================== */
+let auth,db,store;const FB_OK=!!firebaseConfig.projectId;
+if(FB_OK){firebase.initializeApp(firebaseConfig);auth=firebase.auth();db=firebase.firestore();store=firebase.storage()}
+else{$('#cfgWarn').classList.remove('hide');$('#authView').classList.remove('hide')}
+const col=n=>db.collection('users').doc(S.user.uid).collection(n);
+
+/* Autenticación */
+let reg=false;
+document.addEventListener('submit',async e=>{if(e.target.id!=='authForm')return;e.preventDefault();
+  if(!FB_OK)return toast('Configura firebaseConfig primero.','e');
+  const b=$('#authBtn');busy(b,true,'Un momento…');
+  try{
+    if(reg){if(!$('#consent').checked)throw new Error('Debes aceptar el tratamiento de datos para crear la cuenta.');
+      const c=await auth.createUserWithEmailAndPassword($('#em').value,$('#pw').value);
+      await db.collection('users').doc(c.user.uid).set({email:$('#em').value,consent:true,policyVersion:'1.0',consentAt:firebase.firestore.FieldValue.serverTimestamp()});
+    }else await auth.signInWithEmailAndPassword($('#em').value,$('#pw').value);
+  }catch(err){toast(err.message,'e')}finally{busy(b,false)}});
+function toggleAuth(){reg=!reg;$('#authTitle').textContent=reg?'Crear cuenta':'Iniciar sesión';$('#authBtn').textContent=reg?'Registrarme':'Entrar';$('#authToggle').textContent=reg?'Ya tengo cuenta':'Crear cuenta';$('#consentRow').classList.toggle('hide',!reg)}
+if(FB_OK)auth.onAuthStateChanged(u=>{S.user=u;S.unsub.forEach(f=>f());S.unsub=[];
+  $('#authView').classList.toggle('hide',!!u);$('#appView').classList.toggle('hide',!u);if(!u)return;
+  // Indicador de conexión: metadata de Firestore (fromCache=false => servidor alcanzado)
+  S.unsub.push(db.collection('users').doc(u.uid).onSnapshot({includeMetadataChanges:true},s=>setConn(!s.metadata.fromCache),()=>setConn(false)));
+  [['resumes','resumes'],['jobs','jobs'],['analyses','analyses'],['optimizations','opts']].forEach(([c,k])=>
+    S.unsub.push(col(c).orderBy('createdAt','desc').onSnapshot(s=>{S[k]=s.docs.map(d=>({id:d.id,...d.data()}));renderAll()},e=>{setConn(false);toast('Error de sincronización: '+e.message,'e')})));
+});
+function setConn(ok){$('#dot').classList.toggle('ok',ok);$('#conn').textContent=ok?'Firebase conectado':'Problema de conexión'}
+addEventListener('offline',()=>setConn(false));
+
+/* ===================== NAVEGACIÓN ===================== */
+function go(t){$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='t-'+t));$$('.tab[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));scrollTo(0,0)}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-tab]');if(t)return go(t.dataset.tab);
+  const a=e.target.closest('[data-act]');if(a&&ACT[a.dataset.act])ACT[a.dataset.act](a,a.dataset)});
+
+/* ===================== LECTURA DE ARCHIVOS ===================== */
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+async function validate(f){ // tipo real por firma binaria + tamaño
+  if(f.size>5*1024*1024)throw new Error('El archivo supera 5 MB.');
+  const h=new Uint8Array(await f.slice(0,4).arrayBuffer()),s=[...h].map(x=>String.fromCharCode(x)).join('');
+  if(/\.pdf$/i.test(f.name)&&s==='%PDF')return'pdf';
+  if(/\.docx$/i.test(f.name)&&h[0]===0x50&&h[1]===0x4b)return'docx';
+  throw new Error('Solo se permiten PDF o DOCX válidos.');
+}
+async function extract(f,kind){
+  const buf=await f.arrayBuffer();
+  if(kind==='docx')return(await mammoth.extractRawText({arrayBuffer:buf})).value;
+  const pdf=await pdfjsLib.getDocument({data:buf}).promise;let out='';
+  for(let i=1;i<=pdf.numPages;i++){const c=await(await pdf.getPage(i)).getTextContent();let y=null;
+    c.items.forEach(it=>{const ny=it.transform[5];out+=(y!==null&&Math.abs(ny-y)>2?'\n':'')+it.str+' ';y=ny});out+='\n\n'}
+  if(out.replace(/\s/g,'').length<50)throw new Error('El PDF no contiene texto seleccionable (¿escaneado?). El OCR no está incluido.');
+  return out;
+}
+async function loadCV(f){
+  try{const kind=await validate(f);
+    $('#cvInfo').classList.remove('hide');$('#cvInfo').textContent=`${f.name} · ${kind.toUpperCase()} · ${(f.size/1024).toFixed(0)} KB — leyendo…`;
+    $('#cvText').value=await extract(f,kind);S.cur.file=f;S.cur.kind=kind;S.cur.parsed=null;
+    $('#cvInfo').textContent=`${f.name} · ${kind.toUpperCase()} · ${(f.size/1024).toFixed(0)} KB — texto extraído`;
+    $('#cvPrev').innerHTML=kind==='pdf'?`<iframe title="Vista previa" style="width:100%;height:380px;border:1px solid var(--line);border-radius:8px" src="${URL.createObjectURL(f)}"></iframe>`:'<p class="note">Vista previa de DOCX no disponible; revisa el texto extraído.</p>';
+  }catch(e){toast(e.message,'e');$('#cvInfo').classList.add('hide')}
+}
+const drop=$('#drop');
+['dragover','dragenter'].forEach(v=>drop.addEventListener(v,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(v=>drop.addEventListener(v,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>e.dataTransfer.files[0]&&loadCV(e.dataTransfer.files[0]));
+drop.addEventListener('keydown',e=>{if(e.key==='Enter')$('#fileCV').click()});
+$('#fileCV').onchange=e=>e.target.files[0]&&loadCV(e.target.files[0]);
+$('#fileJob').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{$('#jText').value=await extract(f,await validate(f));toast('Vacante leída.','s')}catch(x){toast(x.message,'e')}};
+
+/* ===================== IA (backend seguro) ===================== */
+async function ai(action,payload){
+  if(!AI_ENDPOINT)throw new Error('El servicio de IA no está configurado: falta definir AI_ENDPOINT (backend seguro).');
+  const r=await fetch(AI_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await auth.currentUser.getIdToken()},body:JSON.stringify({action,...payload})});
+  if(!r.ok)throw new Error(`El backend de IA respondió ${r.status}.`);return r.json();
+}
+/* Metodología: obligatorio=3, deseable=1; Cumple=1, Parcial=0,5, No evidencia=0; "No aplica" se excluye. */
+function score(items,reqs){let w=0,s=0;items.forEach(i=>{const r=reqs.find(x=>x.id===i.id);if(!r||r.type==='na'||i.status==='na')return;const p=r.type==='obligatorio'?3:1;w+=p;s+=p*({ok:1,parcial:.5,no:0}[i.status]||0)});return w?Math.round(s/w*100):null}
+/* La IA propone; el código verifica que la evidencia exista literalmente en la HV. */
+function verify(items,text){const T=nz(text);return items.map(i=>(i.status==='ok'||i.status==='parcial')&&!(i.evidence&&T.includes(nz(i.evidence)))?{...i,status:'no',evidence:'',notes:'La cita de evidencia propuesta por la IA no aparece literalmente en la HV; se marca como no evidenciada. '+(i.notes||'')}:i)}
+
+/* ===================== FLUJO DE ANÁLISIS ===================== */
+async function extractReqs(btn){
+  const t=$('#jText').value.trim();if(t.length<40)return toast('Pega la descripción completa de la vacante.','e');
+  busy(btn,true,'Identificando…');
+  try{const r=await ai('parseJob',{jobText:t});S.cur.reqs=r.requirements.map((x,i)=>({...x,id:x.id||'r'+i}));renderReqs();$('#reqCard').classList.remove('hide')}
+  catch(e){toast(e.message,'e')}finally{busy(btn,false)}}
+function renderReqs(){$('#reqBody').innerHTML=S.cur.reqs.map((r,i)=>`<tr><td>${esc(r.text)}</td><td>${esc(r.category)}</td><td><select aria-label="Clasificación" data-i="${i}" class="clsf">${['obligatorio','deseable','na'].map(v=>`<option value="${v}" ${r.type===v?'selected':''}>${v==='na'?'No aplica':v[0].toUpperCase()+v.slice(1)}</option>`).join('')}</select></td></tr>`).join('')}
+document.addEventListener('change',e=>{if(e.target.classList.contains('clsf'))S.cur.reqs[e.target.dataset.i].type=e.target.value});
+
+async function analyze(btn){
+  const text=$('#cvText').value.trim();if(!S.cur.file&&!S.cur.resumeId)return toast('Carga primero una hoja de vida.','e');
+  if(text.length<100)return toast('El texto de la HV es demasiado corto.','e');
+  busy(btn,true,'Analizando…');const P=m=>$('#prog').textContent=m;
+  try{
+    const uid=S.user.uid;let rid=S.cur.resumeId,path=S.cur.path,name=S.cur.name;
+    if(S.cur.file){P('Guardando original (sin modificarlo)…');rid=col('resumes').doc().id;name=S.cur.file.name;path=`users/${uid}/resumes/${rid}/${name}`;
+      await store.ref(path).put(S.cur.file);}
+    P('Extrayendo secciones…');const parsed=(await ai('parseResume',{text})).sections;
+    P('Comparando requisitos…');const cmp=await ai('compare',{resumeText:text,requirements:S.cur.reqs});
+    const items=verify(cmp.items,text),sc=score(items,S.cur.reqs);
+    P('Guardando…');
+    await col('resumes').doc(rid).set({name,storagePath:path,text,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+    const jid=col('jobs').doc().id;const job={title:$('#jTitle').value,company:$('#jCo').value,location:$('#jLoc').value,mode:$('#jMod').value,text:$('#jText').value,requirements:S.cur.reqs};
+    await col('jobs').doc(jid).set({...job,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+    const aid=col('analyses').doc().id;
+    await col('analyses').doc(aid).set({resumeId:rid,resumeName:name,resumePath:path,jobId:jid,jobTitle:job.title,company:job.company,candidate:(parsed?.contacto||'').toString().split('\n')[0].slice(0,80),
+      reqs:S.cur.reqs,items,score:sc,keywords:cmp.keywords||{},experience:cmp.experience||[],parsed,method:'v1',createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+    S.cur.resumeId=rid;S.cur.path=path;S.cur.name=name;S.cur.file=null;S.sel=aid;
+    toast('Análisis completado.','s');P('');
+    setTimeout(()=>{renderAll();go('res')},300);
+  }catch(e){toast(e.message,'e');P('')}finally{busy(btn,false)}}
+
+/* ===================== RENDER ===================== */
+const cur=()=>S.analyses.find(a=>a.id===S.sel);
+function ring(p){const c=color(p),r=52,L=2*Math.PI*r;return`<svg width="140" height="140" viewBox="0 0 140 140" role="img" aria-label="${p} por ciento"><circle cx="70" cy="70" r="${r}" fill="none" stroke="#e5eaf3" stroke-width="14"/><circle cx="70" cy="70" r="${r}" fill="none" stroke="${c}" stroke-width="14" stroke-dasharray="${L*p/100} ${L}" transform="rotate(-90 70 70)" stroke-linecap="round"/><text x="70" y="78" text-anchor="middle" font-size="28" font-weight="700" fill="${c}">${p}%</text></svg>`}
+function aCard(a){return`<div class="card"><b>${esc(a.jobTitle||'Sin cargo')}</b><br><small>${esc(a.company||'')} · ${fmtD(a.createdAt)}</small><div class="row" style="margin-top:8px;flex-wrap:nowrap">${a.score==null?'<span class="badge b-na">Sin puntaje</span>':`<span class="badge" style="background:${color(a.score)}">${a.score}%</span>`}<button class="btn sm" data-act="open" data-id="${a.id}">Ver</button></div></div>`}
+function renderAll(){renderDash();renderRes();renderOpt();renderVis();renderHist()}
+function renderDash(){
+  const o=S.analyses.filter(a=>a.optPath).length;
+  $('#stats').innerHTML=[['Hojas de vida',S.resumes.length],['Vacantes analizadas',S.jobs.length],['Análisis realizados',S.analyses.length],['HV optimizadas',o]].map(([l,n])=>`<div class="card stat"><b>${n}</b>${l}</div>`).join('');
+  $('#recent').innerHTML=S.analyses.slice(0,6).map(aCard).join('')||'<p>Aún no hay análisis. Pulsa «Nuevo análisis» para empezar.</p>'}
+function renderRes(){
+  const a=cur();if(!a){$('#resBody').innerHTML='<p>Realiza o abre un análisis para ver resultados.</p>';return}
+  const miss=a.items.filter(i=>{const r=a.reqs.find(x=>x.id===i.id);return r?.type==='obligatorio'&&i.status==='no'});
+  const k=a.keywords||{},chips=(arr,c)=>(arr||[]).map(x=>`<span class="${c}">${esc(x)}</span>`).join('')||'<small>—</small>';
+  $('#resBody').innerHTML=`
+  <div class="card row" style="align-items:center"><div style="flex:0 0 150px">${a.score==null?'—':ring(a.score)}</div>
+   <div><h3>${esc(a.jobTitle)} ${a.company?'· '+esc(a.company):''}</h3><b style="color:${color(a.score||0)}">${a.score==null?'No hay requisitos evaluables':label(a.score)}</b>
+   <p style="font-size:14px;color:var(--mut)"><b>Cómo se calculó:</b> cada requisito pesa 3 si es obligatorio y 1 si es deseable; Cumple=1, Cumple parcialmente=0,5, No se evidencia=0; «No aplica» se excluye. Puntaje = suma ponderada ÷ peso total aplicable. Es un indicador orientativo: no es una probabilidad de contratación ni garantiza superar el ATS de una empresa.</p></div></div>
+  ${miss.length?`<div class="alert"><b>Requisitos obligatorios sin evidencia (${miss.length}):</b><ul>${miss.map(i=>`<li>${esc(a.reqs.find(x=>x.id===i.id).text)}</li>`).join('')}</ul>Esto no significa que no tengas la competencia: indica que el documento no la demuestra.</div>`:''}
+  <div class="card"><h3>Cumplimiento de requisitos</h3><div class="tw"><table><thead><tr><th>Requisito</th><th>Clasif.</th><th>Estado</th><th>Evidencia en la HV</th><th>Observaciones</th><th>Corrección recomendada</th></tr></thead><tbody>
+  ${a.items.map(i=>{const r=a.reqs.find(x=>x.id===i.id)||{};return`<tr><td>${esc(r.text)}</td><td>${esc(r.type)}</td><td><span class="badge ${ST[i.status][1]}">${ST[i.status][0]}</span></td><td>${esc(i.evidence)||'—'}</td><td>${esc(i.notes)}</td><td>${esc(i.fix)}</td></tr>`}).join('')}</tbody></table></div></div>
+  <div class="card"><h3>Palabras clave ATS</h3><p><b>Encontradas</b></p><div class="chips">${chips(k.found,'f')}</div><p><b>Ausentes</b></p><div class="chips">${chips(k.missing,'m')}</div><p><b>Con poca relevancia</b></p><div class="chips">${chips(k.weak,'w')}</div><p><b>Técnicas importantes</b></p><div class="chips">${chips(k.technical,'')}</div><p><b>Competencias que deberían tener más visibilidad</b></p><div class="chips">${chips(k.visibility,'')}</div>
+  <p class="note">Solo incorpora una palabra clave si realmente posees esa competencia o experiencia.</p></div>
+  <div class="card"><h3>Experiencia y formación</h3>${(a.experience||[]).map(x=>`<p><span class="badge ${ST[x.verdict]?.[1]||'b-na'}">${ST[x.verdict]?.[0]||'—'}</span> <b>${esc(x.aspect)}</b><br>${esc(x.detail)}</p>`).join('')||'—'}</div>
+  <div class="card"><h3>Información extraída de la HV</h3><div class="grid">${Object.entries(a.parsed||{}).map(([k,v])=>`<div><b>${esc(k)}</b><br><small style="white-space:pre-wrap">${esc(Array.isArray(v)?v.join('\n'):v)}</small></div>`).join('')}</div></div>
+  <button class="btn" data-act="goOpt">Ir a optimización</button>`}
+
+/* ---- Optimización ---- */
+function renderOpt(){
+  const a=cur();if(!a){$('#optBody').innerHTML='<p>Abre un análisis primero.</p>';return}
+  const sg=a.suggestions;
+  $('#optBody').innerHTML=`<p><button class="btn" id="btnOpt" data-act="genOpt">Generar hoja de vida optimizada</button></p>
+  <div class="note">Nunca se inventan empleos, títulos, fechas, métricas ni habilidades. Lo que la vacante pide y la HV no demuestra se te pregunta antes de incluirlo.</div>
+  ${(sg||[]).map((s,i)=>`<div class="card"><b>${esc(s.section)}</b> <small>— ${esc(s.reason)}</small>
+   <div class="diff"><div class="o"><b>Original</b>\n${esc(s.original)||'(vacío)'}</div><div class="p"><b>Propuesto</b>\n<span id="pp${i}">${esc(s.proposed)}</span></div></div>
+   ${s.needsConfirmation?`<p class="alert" style="margin-top:8px"><label style="font-weight:400"><input type="checkbox" style="width:auto" id="cf${i}" ${s.confirmed?'checked':''} data-act="confirmS" data-i="${i}"> Confirmo que tengo esta experiencia o conocimiento y puedo demostrarlo.</label></p>`:''}
+   <p class="row"><span class="badge ${s.state==='ok'?'b-ok':s.state==='no'?'b-no':'b-na'}">${s.state==='ok'?'Aceptada':s.state==='no'?'Rechazada':'Pendiente'}</span>
+   <button class="btn sm" data-act="sug" data-i="${i}" data-v="ok">Aceptar</button><button class="btn sm sec" data-act="sug" data-i="${i}" data-v="no">Rechazar</button><button class="btn sm sec" data-act="editS" data-i="${i}">Editar manualmente</button></p></div>`).join('')}
+  ${sg?.length?`<p class="row"><button class="btn" id="btnDl" data-act="build">Descargar hoja de vida optimizada</button><button class="btn sec" id="btnPdf" data-act="buildPdf">Descargar PDF</button></p><p id="optMsg"></p>`:''}`}
+async function genOpt(btn){const a=cur();busy(btn,true,'Generando propuestas…');
+  try{const r=await ai('optimize',{resumeText:(S.resumes.find(x=>x.id===a.resumeId)||{}).text,requirements:a.reqs,items:a.items});
+    a.suggestions=r.suggestions.map(s=>({...s,state:'',confirmed:false}));renderOpt();toast('Propuestas listas: revísalas una a una.','s')}
+  catch(e){toast(e.message,'e')}finally{busy(btn,false)}}
+async function persistSug(){await col('analyses').doc(S.sel).update({suggestions:cur().suggestions})}
+function sug(i,v){const s=cur().suggestions[i];if(v==='ok'&&s.needsConfirmation&&!s.confirmed)return toast('Confirma primero que posees esta experiencia.','e');s.state=v;renderOpt();persistSug().catch(e=>toast(e.message,'e'))}
+function editS(i){const s=cur().suggestions[i],n=prompt('Edita el texto propuesto:',s.proposed);if(n!==null){s.proposed=n;s.state='ok';renderOpt();persistSug().catch(e=>toast(e.message,'e'))}}
+async function compose(){const a=cur(),acc=a.suggestions.filter(s=>s.state==='ok');
+  if(!acc.length)throw new Error('Acepta al menos una corrección.');
+  const c=await ai('compose',{resumeText:S.resumes.find(x=>x.id===a.resumeId).text,accepted:acc,job:{title:a.jobTitle,company:a.company}});
+  // vista previa y aprobación final antes de descargar
+  const ok=await new Promise(r=>{$('#dlgMsg').innerHTML='<b>Vista previa</b><div style="max-height:50vh;overflow:auto;font-size:13px"><b>'+esc(c.name)+'</b><br>'+esc(c.contact)+c.sections.map(s=>`<p><b>${esc(s.heading)}</b><br>${s.lines.map(l=>(l.bullet?'• ':'')+esc(l.text)).join('<br>')}</p>`).join('')+'</div>¿Apruebas esta versión?';
+    $('#dlgYes').textContent='Aprobar y descargar';$('#dlgYes').className='btn';$('#dlg').showModal();$('#dlgYes').onclick=()=>{$('#dlg').close();r(true)};$('#dlgNo').onclick=()=>{$('#dlg').close();r(false)}});
+  $('#dlgYes').textContent='Eliminar';$('#dlgYes').className='btn red';return ok?c:null}
+async function buildBlob(c){const D=docx,F='Calibri',P=(t,o={})=>new D.Paragraph({...o,children:[new D.TextRun({text:t,font:F,size:o.sz||22,bold:o.b})]});
+  const ch=[P(c.name,{sz:36,b:1}),P(c.contact||'')];
+  c.sections.forEach(s=>{ch.push(new D.Paragraph({heading:D.HeadingLevel.HEADING_1,spacing:{before:240,after:80},children:[new D.TextRun({text:s.heading,bold:true,size:26,font:F})]}));
+    s.lines.forEach(l=>ch.push(l.bullet?P(l.text,{bullet:{level:0}}):P(l.text,{b:l.bold})))});
+  const blob=await D.Packer.toBlob(new D.Document({sections:[{properties:{page:{margin:{top:1000,bottom:1000,left:1100,right:1100}}},children:ch}]}));
+  const chk=await mammoth.extractRawText({arrayBuffer:await blob.arrayBuffer()}); // verifica que el DOCX se pueda abrir
+  if(!chk.value.includes(c.name))throw new Error('El DOCX generado no pasó la verificación de lectura.');return blob}
+function dl(blob,name){const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download=name;l.click();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+async function build(btn){const a=cur();busy(btn,true,'Generando…');
+  try{const c=await compose();if(!c)return;const blob=await buildBlob(c);
+    const fn=`HV_${(a.jobTitle||'vacante').replace(/\W+/g,'_')}_${new Date().toISOString().slice(0,10)}.docx`,path=`users/${S.user.uid}/optimized/${S.sel}/${fn}`;
+    await store.ref(path).put(blob);await col('analyses').doc(S.sel).update({optPath:path,optName:fn,optimizedAt:firebase.firestore.FieldValue.serverTimestamp()});
+    dl(blob,fn);S.lastBlob=blob;$('#optMsg').textContent='Archivo generado, verificado y guardado: '+fn;toast('HV optimizada generada. El original no se modificó.','s')}
+  catch(e){toast(e.message,'e')}finally{busy(btn,false)}}
+async function buildPdf(btn){
+  if(!PDF_ENDPOINT)return toast('La conversión a PDF no está configurada: define PDF_ENDPOINT (servicio de conversión DOCX→PDF).','e');
+  if(!S.lastBlob)return toast('Primero genera el DOCX con «Descargar hoja de vida optimizada».','e');
+  busy(btn,true,'Convirtiendo…');try{const r=await fetch(PDF_ENDPOINT,{method:'POST',headers:{Authorization:'Bearer '+await auth.currentUser.getIdToken()},body:S.lastBlob});
+    if(!r.ok)throw new Error('Conversión falló: '+r.status);dl(await r.blob(),'HV_optimizada.pdf')}catch(e){toast(e.message,'e')}finally{busy(btn,false)}}
+
+/* ---- Presentación visual ---- */
+function localChecks(t){const w=t.split(/\s+/).length,L=t.split('\n').filter(x=>x.trim());const heads=['experiencia','educacion','formacion','habilidades','perfil','idiomas'].filter(h=>nz(t).includes(h));
+  return[[`Extensión: ~${w} palabras (≈${Math.max(1,Math.round(w/500))} pág.)`,w>=250&&w<=1100],[`Secciones convencionales reconocibles: ${heads.length}/6`,heads.length>=4],[`Viñetas detectadas: ${L.filter(x=>/^\s*[•\-–·▪*]/.test(x)).length}`,L.some(x=>/^\s*[•\-–·▪*]/.test(x))],
+  ['Correo de contacto presente',/\S+@\S+\.\S+/.test(t)],['Teléfono presente',/\+?\d[\d\s().-]{6,}/.test(t)]]}
+function renderVis(){const a=cur();if(!a){$('#visBody').innerHTML='<p>Abre un análisis primero.</p>';return}
+  const t=(S.resumes.find(x=>x.id===a.resumeId)||{}).text||'',v=a.visual;
+  $('#visBody').innerHTML=`<div class="card"><h3>Verificaciones locales (sobre el texto)</h3>${localChecks(t).map(([m,ok])=>`<p><span class="badge ${ok?'b-ok':'b-parcial'}">${ok?'Bien':'Revisar'}</span> ${esc(m)}</p>`).join('')}
+  <p class="note">Fuente, márgenes, tablas, columnas, cuadros de texto y encabezados/pies requieren inspeccionar el archivo: lo hace el backend (acción «visual»).</p>
+  <button class="btn" id="btnVis" data-act="runVis">Diagnóstico visual completo</button></div>
+  ${v?`<div class="card"><h3>Calificación de presentación: ${esc(v.score)}/100</h3><b>Fortalezas</b><ul>${(v.strengths||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul><b>Problemas</b><ul>${(v.problems||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul><b>Recomendaciones</b><ul>${(v.recommendations||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul><b>Estructura recomendada</b><ol>${(v.structure||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ol><p>La HV generada en la pestaña Optimización ya usa una sola columna, texto seleccionable y encabezados convencionales.</p></div>`:''}`}
+async function runVis(btn){const a=cur();busy(btn,true,'Evaluando…');
+  try{const v=await ai('visual',{resumeText:S.resumes.find(x=>x.id===a.resumeId).text,storagePath:a.resumePath});a.visual=v;await col('analyses').doc(S.sel).update({visual:v});renderVis()}
+  catch(e){toast(e.message,'e')}finally{busy(btn,false)}}
+
+/* ---- Historial ---- */
+const lvl=p=>p==null?'':p>=85?'g':p>=70?'b':p>=50?'o':'r';
+function renderHist(){const q=nz($('#q').value||''),lv=$('#fLv').value,d=$('#fDt').value;
+  const L=S.analyses.filter(a=>(!q||nz((a.jobTitle||'')+' '+(a.company||'')).includes(q))&&(!lv||lvl(a.score)===lv)&&(!d||(a.createdAt?.toDate&&a.createdAt.toDate()>=new Date(d))));
+  $('#histBody').innerHTML=L.map(a=>`<div class="card"><b>${esc(a.jobTitle)}</b> · ${esc(a.company)}<br><small>Candidato: ${esc(a.candidate||'—')}<br>${fmtD(a.createdAt)} · Original: ${esc(a.resumeName)}<br>Optimizada: ${esc(a.optName||'no generada')}</small>
+  <p>${a.score==null?'<span class="badge b-na">Sin puntaje</span>':`<span class="badge" style="background:${color(a.score)}">${a.score}% · ${label(a.score)}</span>`}</p>
+  <div class="row" style="gap:6px"><button class="btn sm" data-act="open" data-id="${a.id}">Ver</button><button class="btn sm sec" data-act="dlO" data-id="${a.id}">Original</button>${a.optPath?`<button class="btn sm sec" data-act="dlP" data-id="${a.id}">Optimizada</button>`:''}<button class="btn sm sec" data-act="reuse" data-id="${a.id}">Otra vacante</button><button class="btn sm sec" data-act="cmp" data-id="${a.id}">Comparar</button><button class="btn sm red" data-act="del" data-id="${a.id}">Eliminar</button></div></div>`).join('')||'<p>No hay análisis que coincidan.</p>'}
+['q','fLv','fDt'].forEach(i=>$('#'+i).addEventListener('input',renderHist));
+async function url(p){return store.ref(p).getDownloadURL()}
+async function delPath(p){if(p)try{await store.ref(p).delete()}catch(e){if(e.code!=='storage/object-not-found')throw e}}
+async function delAnalysis(id){const a=S.analyses.find(x=>x.id===id);
+  await delPath(a.optPath);await col('analyses').doc(id).delete();await col('jobs').doc(a.jobId).delete().catch(()=>{});
+  if(!S.analyses.some(x=>x.id!==id&&x.resumeId===a.resumeId)){await delPath(a.resumePath);await col('resumes').doc(a.resumeId).delete()} // borra el original si ya no lo usa otro análisis
+  if(S.sel===id)S.sel=null}
+async function wipeFolder(ref){const l=await ref.listAll();await Promise.all([...l.items.map(i=>i.delete()),...l.prefixes.map(wipeFolder)])}
+
+/* ===================== ACCIONES ===================== */
+const ACT={
+  toggleAuth,logout:()=>auth.signOut(),goNuevo:()=>go('nuevo'),goOpt:()=>go('opt'),
+  pickCV:()=>$('#fileCV').click(),pickJob:()=>$('#fileJob').click(),
+  extractReqs:b=>extractReqs(b),analyze:b=>analyze(b),genOpt:b=>genOpt(b),build:b=>build(b),buildPdf:b=>buildPdf(b),runVis:b=>runVis(b),
+  sug:(b,d)=>sug(+d.i,d.v),editS:(b,d)=>editS(+d.i),confirmS:(b,d)=>{cur().suggestions[+d.i].confirmed=b.checked;persistSug().catch(()=>{})},
+  open:(b,d)=>{S.sel=d.id;renderAll();go('res')},
+  dlO:async(b,d)=>{try{window.open(await url(S.analyses.find(x=>x.id===d.id).resumePath),'_blank','noopener')}catch(e){toast(e.message,'e')}},
+  dlP:async(b,d)=>{try{window.open(await url(S.analyses.find(x=>x.id===d.id).optPath),'_blank','noopener')}catch(e){toast(e.message,'e')}},
+  reuse:(b,d)=>{const a=S.analyses.find(x=>x.id===d.id),r=S.resumes.find(x=>x.id===a.resumeId);S.cur={resumeId:a.resumeId,path:a.resumePath,name:a.resumeName};
+    $('#cvText').value=r?.text||'';$('#cvInfo').classList.remove('hide');$('#cvInfo').textContent=`HV guardada: ${a.resumeName}. Ingresa la nueva vacante.`;['jTitle','jCo','jLoc','jText'].forEach(i=>$('#'+i).value='');$('#reqCard').classList.add('hide');go('nuevo')},
+  del:async(b,d)=>{if(await confirmDlg('¿Eliminar este análisis y sus documentos? No se puede deshacer.'))try{await delAnalysis(d.id);toast('Eliminado.','s')}catch(e){toast(e.message,'e')}},
+  cmp:(b,d)=>{const a=S.analyses.find(x=>x.id===d.id),o=S.analyses.filter(x=>x.resumeId===a.resumeId&&x.id!==a.id);
+    $('#cmp').innerHTML=`<div class="card"><h3>Comparación de la misma HV frente a distintas vacantes</h3>${[a,...o].map(x=>`<p>${esc(x.jobTitle)} (${esc(x.company)}) · ${fmtD(x.createdAt)}<div class="bar"><i style="width:${x.score||0}%;background:${color(x.score||0)}"></i></div>${x.score??'—'}%</p>`).join('')}${o.length?'':'<small>Solo hay un análisis con esta HV. Usa «Otra vacante» para añadir otro.</small>'}</div>`},
+  wipe:async()=>{if(!await confirmDlg('Se eliminarán TODAS tus hojas de vida, vacantes, análisis y archivos. ¿Continuar?'))return;
+    try{await wipeFolder(store.ref('users/'+S.user.uid));for(const c of['resumes','jobs','analyses','optimizations']){const s=await col(c).get();await Promise.all(s.docs.map(d=>d.ref.delete()))}toast('Tus datos fueron eliminados.','s')}catch(e){toast(e.message,'e')}}
+};
+renderAll();
+</script>
+<!--
+================== INSTRUCCIONES ==================
+1. Firebase Console > crea un proyecto. Activa: Authentication (correo/contraseña), Cloud Firestore, Storage.
+2. Configuración del proyecto > Tus apps > Web: copia los valores a firebaseConfig (arriba).
+3. Publica las reglas: firestore.rules y storage.rules (archivos adjuntos) con `firebase deploy --only firestore:rules,storage`.
+4. Authentication > Configuración > Dominios autorizados: añade localhost y tu dominio de Netlify.
+5. Backend de IA: crea una Cloud Function HTTPS (o servidor) que verifique el ID token con Firebase Admin SDK, guarde la API key del modelo
+   en Secret Manager/variables de entorno y cumpla el contrato descrito arriba. Pega su URL en AI_ENDPOINT. Habilita CORS solo para tu dominio.
+6. PDF (opcional): servicio DOCX→PDF (p. ej. LibreOffice en Cloud Run) y su URL en PDF_ENDPOINT.
+7. Prueba local con un servidor estático (`npx serve .`); no abras el archivo con file://. Despliega en Netlify subiendo el repositorio.
+Nota: el apiKey de Firebase es un identificador público; la seguridad la dan las reglas. No pongas claves de IA en este archivo.
+-->
+</body>
+</html>
