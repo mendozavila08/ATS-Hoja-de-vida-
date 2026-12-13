@@ -232,7 +232,9 @@ async function extract(f,kind){
   return out;
 }
 /* Estructura del archivo (tablas, columnas, cuadros de texto, fuente, márgenes) detectada en el navegador. */
-async function inspect(f,kind){const buf=await f.arrayBuffer(),top=a=>{const m={};a.forEach(x=>m[x]=(m[x]||0)+1);return Object.entries(m).sort((p,q)=>q[1]-p[1])[0]?.[0]};
+/* Firestore no admite valores undefined: se eliminan antes de guardar. */
+const inspect=async(f,kind)=>JSON.parse(JSON.stringify(await inspect0(f,kind)));
+async function inspect0(f,kind){const buf=await f.arrayBuffer(),top=a=>{const m={};a.forEach(x=>m[x]=(m[x]||0)+1);return Object.entries(m).sort((p,q)=>q[1]-p[1])[0]?.[0]};
   if(kind==='docx'){const z=await JSZip.loadAsync(buf),x=await z.file('word/document.xml').async('string'),n=r=>(x.match(r)||[]).length,hf=[];
     for(const k of Object.keys(z.files))if(/word\/(header|footer)\d*\.xml$/.test(k)&&(await z.file(k).async('string')).replace(/<[^>]+>/g,'').trim())hf.push(k);
     const mg=x.match(/<w:pgMar[^>]*w:left="(\d+)"/);
