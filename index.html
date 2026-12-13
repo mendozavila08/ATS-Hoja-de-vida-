@@ -6,7 +6,7 @@
 <title>CVMatch · Análisis ATS de hojas de vida</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<!-- Configuración: busca «backendUrl» más abajo (bloque config.js) y pega la URL de tu backend. -->
+<!-- CVMatch sin IA: todo el análisis ocurre en el navegador. No requiere backend, claves ni AI_ENDPOINT. -->
 <style>
 :root{--navy:#12294d;--navy2:#1d3f73;--bg:#f4f6fa;--card:#fff;--line:#dde3ee;--tx:#1b2433;--mut:#5b6678;--ok:#1f8a4c;--blue:#2563b0;--warn:#b35f12;--bad:#c62f3a}
 *{box-sizing:border-box}body{margin:0;font-family:'IBM Plex Sans',system-ui,sans-serif;background:var(--bg);color:var(--tx);line-height:1.5}
@@ -95,7 +95,7 @@ dialog::backdrop{background:rgba(18,41,77,.45)}
   <button class="tab" data-tab="hist">Historial</button>
   <div class="sp"></div>
   <div style="padding:0 12px"><span class="dot" id="dot"></span><span id="conn">Sin conexión</span></div>
-  <small id="aiState">IA: comprobando…</small>
+  <small id="aiState">Motor: análisis local (sin IA)</small>
   <small id="userMail"></small>
   <button class="tab" data-act="wipe">Eliminar todos mis datos</button>
   <button class="tab" data-act="logout">Cerrar sesión</button>
@@ -134,7 +134,7 @@ dialog::backdrop{background:rgba(18,41,77,.45)}
     <label for="jText">Texto completo de la oferta</label>
     <textarea id="jText" style="min-height:200px" placeholder="Pega aquí la convocatoria completa, incluidos requisitos, funciones y condiciones"></textarea>
     <input type="file" id="fileJob" accept=".pdf,.docx" class="hide">
-    <p class="row"><button class="btn sec" data-act="pickJob">Cargar oferta (PDF/DOCX)</button><button class="btn" id="btnReq" data-act="extractReqs">3. Interpretar la vacante con IA</button></p>
+    <p class="row"><button class="btn sec" data-act="pickJob">Cargar oferta (PDF/DOCX)</button><button class="btn" id="btnReq" data-act="extractReqs">3. Interpretar la vacante</button></p>
   </div>
   <div id="jobCard" class="hide"></div>
 </section>
@@ -176,8 +176,7 @@ dialog::backdrop{background:rgba(18,41,77,.45)}
 /* Configuración pública de CVMatch.
    - firebase: valores de Firebase Console > Configuración del proyecto > Tus apps (Web).
      Estos valores NO son secretos (Firebase los diseña para el navegador); la protección la dan las reglas de Firestore.
-   - backendUrl: URL del Worker de Cloudflare desplegado (sin barra final), p. ej. https://cvmatch-api.tu-usuario.workers.dev
-     La clave del proveedor de IA vive SOLO en el backend como secreto; nunca la pongas aquí. */
+   Esta versión NO usa IA ni backend: no hay que configurar nada más. */
 window.CVMATCH_CONFIG = {
   firebase: {
     apiKey: 'AIzaSyBxpqXXHcnvJ9DEypifLneLs30dyeYfNL8',
@@ -187,8 +186,7 @@ window.CVMATCH_CONFIG = {
     messagingSenderId: '923667948899',
     appId: '1:923667948899:web:5c3b1b50f83cd7dd279f56',
   },
-  backendUrl: '', // <-- PENDIENTE: pega aquí la URL de tu Worker tras «npx wrangler deploy»
-  policyVersion: '2.0',
+  policyVersion: '1.1',
 };
 
 </script>
@@ -673,8 +671,13 @@ window.CVMATCH_CONFIG = {
       }
       const leftInk = colInk.slice(0, Math.max(1, best.at)).reduce((a, b) => a + b, 0);
       const rightInk = colInk.slice(best.at).reduce((a, b) => a + b, 0);
-      if (best.len >= W * 0.015 && leftInk > inkN * 0.12 && rightInk > inkN * 0.12) gutter = Math.round((best.at / W) * 100);
+      if (best.len >= W * 0.015 && leftInk > inkN * 0.05 && rightInk > inkN * 0.05) gutter = Math.round((best.at / W) * 100);
     }
+    // Barra lateral: franja pegada al borde, cubierta (color/fondo) en casi toda la altura.
+    const full = (x) => colInk[x] / H > 0.7;
+    let lw = 0; while (lw < W && full(lw)) lw++;
+    let rw = 0; while (rw < W && full(W - 1 - rw)) rw++;
+    const sidebar = lw / W >= 0.12 && lw / W <= 0.45 ? `izquierda (~${Math.round((lw / W) * 100)} % del ancho)` : rw / W >= 0.12 && rw / W <= 0.45 ? `derecha (~${Math.round((rw / W) * 100)} % del ancho)` : 'no detectada';
     const dominant = [...hist.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4)
       .filter(([, n]) => n / (W * H) > 0.001)
       .map(([k]) => '#' + k.split(',').map((v) => ((+v << 5) + 16).toString(16).padStart(2, '0')).join(''));
@@ -685,6 +688,7 @@ window.CVMATCH_CONFIG = {
       pixelesDeColorPct: r1((colorN / (W * H)) * 100),
       coloresDominantes: dominant,
       zonasOscurasPct: r1((darkN / (W * H)) * 100),
+      barraLateral: sidebar,
       canalVerticalCentral: gutter == null ? 'no detectado' : `detectado a ~${gutter} % del ancho (posibles columnas)`,
     };
   }
@@ -742,8 +746,467 @@ window.CVMATCH_CONFIG = {
 
 </script>
 <script>
+/* ===== local.js ===== */
+/* CVMatch · MOTOR LOCAL DE ANÁLISIS (sin IA, sin backend, sin claves).
+   Todo ocurre en el navegador con reglas, diccionarios de equivalencias por sector y verificación literal.
+   Devuelve exactamente las mismas estructuras que consume la interfaz. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./core.js'));
+  else root.CVLocal = factory(root.CVCore);
+})(typeof self !== 'undefined' ? self : this, function (C) {
+  'use strict';
+  const { nz, numberLines, detectSections, sectionOfLine, yearsOf } = C;
+  const uniq = (a) => [...new Set(a)];
+
+  /* ---------------- Vocabulario ---------------- */
+  const STOP = new Set(('de la el los las un una unos unas y o u e en con por para del al a que se su sus es son ser como mas muy sin sobre entre desde hasta este esta estos estas lo le les ya no si tambien cada otros otras otro otra debe deben tener tiene contar cuente manejo conocimiento conocimientos experiencia ano anos minimo minima minimos requerido requerida requeridos requeridas deseable deseables indispensable persona candidato candidata cargo area buen buena nivel capacidad habilidad habilidades laboral similar similares afines relacionada relacionadas relacionado relacionados profesional profesionales titulo titulado titulada vigente plus valora valorara preferible ideal excluyente obligatorio obligatoria contar mismo misma etc nuestro nuestra sera seran puede pueden algun alguna dominio solido solida comprobada comprobable demostrable minimo almenos menos mas anos meses').split(' '));
+  const TECH = ['excel', 'word', 'powerpoint', 'power bi', 'sql', 'python', 'java', 'javascript', 'typescript', 'sap', 'erp', 'crm', 'autocad', 'civil 3d', 'revit', 'sap2000', 'etabs', 'jira', 'tableau', 'photoshop', 'office', 'linux', 'aws', 'azure', 'git', 'docker', 'kubernetes', 'scrum', 'kanban', 'itil', 'lean', 'six sigma', 'salesforce', 'oracle', 'mysql', 'postgresql', 'react', 'angular', 'html', 'css', 'node', 'sharepoint', 'outlook', 'siigo', 'alegra', 'world office', 'helisa', 'quickbooks', 'ms project', 'primavera p6', 'arcgis', 'qgis', 'matlab', 'spss', 'moodle', 'canva', 'hubspot', 'google ads'];
+  const SOFT = ['liderazgo', 'trabajo en equipo', 'comunicacion', 'proactiv', 'responsabilidad', 'adaptab', 'negociacion', 'organizacion', 'orientacion al cliente', 'orientacion a resultados', 'orientacion al logro', 'resolucion de problemas', 'pensamiento critico', 'creatividad', 'empatia', 'autonomia', 'atencion al detalle', 'toma de decisiones', 'trabajo bajo presion', 'servicio al cliente', 'etica', 'compromiso', 'iniciativa'];
+  const LANGS = { ingles: 'inglés', frances: 'francés', portugues: 'portugués', aleman: 'alemán', italiano: 'italiano', mandarin: 'mandarín', chino: 'chino', japones: 'japonés' };
+  /* Equivalencias profesionales (grupos de términos que describen lo mismo). Universales: no dependen de una empresa. */
+  const SYN = [
+    ['ingenieria civil', 'ingeniero civil', 'ingeniera civil'], ['ingenieria industrial', 'ingeniero industrial', 'ingeniera industrial'], ['ingenieria de sistemas', 'ingeniero de sistemas', 'ingeniera de sistemas', 'ingenieria informatica', 'ingeniero de software', 'ingenieria de software'],
+    ['ingenieria ambiental', 'ingeniero ambiental', 'ingeniera ambiental'], ['ingenieria electrica', 'ingeniero electricista', 'ingeniera electricista'], ['ingenieria mecanica', 'ingeniero mecanico', 'ingeniera mecanica'],
+    ['administracion de empresas', 'administrador de empresas', 'administradora de empresas', 'administracion empresarial'], ['contaduria publica', 'contador publico', 'contadora publica', 'contaduria'],
+    ['economia', 'economista'], ['derecho', 'abogado', 'abogada', 'ciencias juridicas'], ['psicologia', 'psicologo', 'psicologa'], ['enfermeria', 'enfermero', 'enfermera', 'jefe de enfermeria'], ['medicina', 'medico', 'medica'],
+    ['licenciatura en matematicas', 'licenciado en matematicas', 'licenciada en matematicas', 'docente de matematicas', 'profesor de matematicas', 'profesora de matematicas'], ['licenciatura', 'licenciado', 'licenciada'],
+    ['arquitectura', 'arquitecto', 'arquitecta'], ['tecnologo', 'tecnologa', 'tecnologia en'], ['tecnico', 'tecnica', 'tecnico en'],
+    ['tarjeta profesional', 'matricula profesional'], ['especializacion', 'especialista', 'posgrado'], ['maestria', 'magister', 'master'],
+    ['excel', 'hojas de calculo', 'hoja de calculo', 'tablas dinamicas', 'excel avanzado'], ['office', 'microsoft office', 'paquete office', 'ofimatica'], ['ms project', 'microsoft project', 'project'],
+    ['node', 'nodejs', 'node.js', 'express', 'express.js', 'nestjs'], ['bases de datos relacionales', 'base de datos relacional', 'sql', 'postgresql', 'mysql', 'sql server', 'mariadb', 'oracle database'],
+    ['api rest', 'apis rest', 'servicios rest', 'endpoints rest', 'restful', 'rest'], ['docker', 'contenedores', 'kubernetes'], ['aws', 'amazon web services'], ['metodologias agiles', 'scrum', 'agil', 'agiles', 'kanban', 'sprints'],
+    ['javascript', 'typescript', 'js'], ['control de versiones', 'git', 'github', 'gitlab'],
+    ['soporte vital avanzado', 'acls', 'svca', 'advanced cardiovascular life support', 'soporte vital cardiovascular avanzado'], ['soporte vital basico', 'bls', 'svb'],
+    ['cuidado intensivo', 'cuidados intensivos', 'uci', 'unidad de cuidado intensivo', 'pacientes criticos', 'cuidado critico'], ['historia clinica', 'registros clinicos'],
+    ['niif', 'ifrs', 'normas internacionales de informacion financiera'], ['conciliaciones bancarias', 'conciliacion bancaria'], ['impuestos', 'tributaria', 'tributarias', 'declaraciones de iva', 'declaraciones tributarias', 'retencion en la fuente'], ['estados financieros', 'balance general', 'estado de resultados'],
+    ['seguridad y salud en el trabajo', 'sst', 'sg-sst', 'salud ocupacional', 'hseq'], ['sistema de gestion de calidad', 'iso 9001', 'sgc'],
+    ['plataformas virtuales', 'moodle', 'google classroom', 'classroom', 'lms', 'aulas virtuales'], ['experiencia en aula', 'aula', 'docencia', 'docente', 'profesor', 'profesora', 'ensenanza', 'clases'], ['bachillerato', 'secundaria', 'educacion media', 'grados 6', 'grados 8', 'grados 9', 'grados 10', 'grado 11', 'grados 6.o', 'grados 8.o'],
+    ['sap', 'sap mm', 'sap fi', 'sap sd', 'sap hana', 'sap s/4hana'], ['power bi', 'powerbi'],
+    ['servicio al cliente', 'atencion al cliente', 'orientacion al cliente'], ['trabajo en equipo', 'trabajo colaborativo'], ['liderazgo', 'lidere', 'liderar', 'coordinacion de equipos', 'dirigi equipos', 'a cargo de'],
+    ['supervision de obras', 'supervision de obra', 'supervision de frentes', 'supervision de frentes de obra', 'interventoria', 'residente de obra', 'ingeniero residente', 'direccion de obra'],
+    ['obras civiles', 'obra civil', 'construccion', 'pavimento', 'edificaciones', 'infraestructura vial', 'obras viales'],
+    ['presupuestos de obra', 'presupuesto de obra', 'presupuestos', 'apu', 'analisis de precios unitarios', 'cantidades de obra'], ['gestion de proveedores', 'evaluacion de proveedores', 'proveedores', 'compras'],
+    ['gerencia de proyectos', 'gestion de proyectos', 'direccion de proyectos', 'project management', 'pmp'], ['primavera p6', 'primavera', 'p6'], ['autocad', 'auto cad'],
+    ['logistica', 'cadena de suministro', 'supply chain', 'inventarios', 'almacen'], ['ventas', 'comercial', 'asesor comercial', 'cumplimiento de metas'], ['mercadeo', 'marketing', 'marketing digital'],
+    ['recursos humanos', 'talento humano', 'gestion humana', 'seleccion de personal', 'nomina'], ['mantenimiento preventivo', 'mantenimiento correctivo', 'mantenimiento'],
+  ].map((g) => g.map(nz));
+  const LEVELS = [['nativo', 6], ['bilingue', 6], ['c2', 6], ['c1', 5], ['avanzado', 5], ['fluido', 5], ['b2', 4], ['intermedio alto', 4], ['b1', 3], ['intermedio', 3], ['a2', 2], ['basico', 1], ['a1', 1]];
+  const levelOf = (t) => { const n = nz(t); for (const [k, v] of LEVELS) if (new RegExp('(^|[^a-z0-9])' + k + '($|[^a-z0-9])').test(n)) return v; return null; };
+  const LEVEL_NAME = { 1: 'básico', 2: 'A2', 3: 'intermedio (B1)', 4: 'intermedio alto (B2)', 5: 'avanzado (C1)', 6: 'C2/nativo' };
+
+  const has = (n, t) => new RegExp('(^|[^a-z0-9])' + t.replace(/[+#./]/g, '\\$&') + '($|[^a-z0-9])').test(n);
+  /** Raíz por prefijo: tolera género, número y derivación (ingeniero/ingeniería → «ingeni»). */
+  const stem = (w) => { w = nz(w).replace(/[^a-z0-9+#.]/g, ''); if (w.length > 4) w = w.replace(/(es|s)$/, ''); return w.length <= 5 ? w : w.slice(0, 6); };
+  const words = (t) => (nz(t).match(/[a-z0-9+#.]{2,}/g) || []).map((w) => w.replace(/\.+$/, '')).filter((w) => w.length >= 2);
+  const keyTerms = (t) => uniq(words(t).filter((w) => !STOP.has(w) && !/^\d+$/.test(w) && w.length >= 3).map(stem));
+
+  /* ---------------- 1. Interpretación de la vacante ---------------- */
+  const H = {
+    des: /^(requisitos )?(deseables?|se valora|valoramos|valorad|plus|preferible|ideal(mente)?|suma(ra)? puntos|nice to have)/,
+    fun: /^(funciones|responsabilidades|actividades|tareas|que haras|mision del cargo|principales (funciones|retos|responsabilidades)|tu rol|rol|objetivo del cargo)/,
+    ben: /^(beneficios|ofrecemos|te ofrecemos|que ofrecemos|compensacion)/,
+    cond: /^(condiciones|tipo de contrato|contrato|salario|horario|jornada|modalidad|ubicacion|lugar de trabajo|disponibilidad)/,
+    corp: /^(sobre nosotros|acerca de|quienes somos|la empresa|nuestra empresa|sobre la empresa|descripcion de la empresa)/,
+    req: /^(requisitos|requerimientos|perfil( requerido| del candidato| del cargo)?|que buscamos|buscamos|se requiere|formacion( academica)?|educacion|estudios|experiencia( requerida| laboral)?|conocimientos( requeridos| tecnicos)?|competencias|habilidades|idiomas?|requisitos minimos)/,
+    apply: /^(como aplicar|como postularte|postulate|envia tu hoja de vida|interesados)/,
+  };
+  /** Un encabezado es «Etiqueta: …» o una línea corta SIN viñeta que coincide completa con una etiqueta conocida. */
+  const headType = (line) => {
+    const bulleted = /^[\s]*([•·▪◦>*\-–—]|\d+[.)])\s*/.test(line);
+    const raw = line.replace(/^[\s•·▪◦>*\-–—\d.)]+/, '').trim();
+    const m = raw.match(/^([^:]{2,45}):\s*(.*)$/);
+    if (!m && bulleted) return null;
+    const label = nz(m ? m[1] : raw).replace(/[¿?¡!:.]+/g, '').trim();
+    if (label.split(/\s+/).length > 6) return null;
+    for (const k of ['des', 'fun', 'ben', 'cond', 'corp', 'apply', 'req']) {
+      const re = new RegExp(H[k].source + (m ? '' : '\\s*$'));
+      if (re.test(label)) return { type: k, rest: m ? m[2].trim() : '' };
+    }
+    return null;
+  };
+  const BEN = /seguro de vida|medicina prepagada|bonificaci|auxilio|prima extralegal|plan de carrera|vacaciones adicionales|descuentos|salario competitivo|buen ambiente|beneficios|bienestar|fondo de empleados|capacitacion continua/;
+  const COND = /contrato (a|de|por) |termino (fijo|indefinido)|indefinido|salario|sueldo|remuneraci|horario|jornada|turnos?|lunes a|tiempo completo|medio tiempo|duracion|prestaciones|modalidad|presencial|hibrid|remoto|teletrabajo/;
+  const LEGAL = /mayor de (edad|\d+)|edad|libreta militar|licencia de conduccion|pase de conduccion|vehiculo propio|disponibilidad (para|de) viajar|disponibilidad inmediata|residir en|vivir en|nacionalidad|permiso de trabajo|pasaporte|visa|antecedentes/;
+  const REQ_HINT = /requier|indispensable|imprescindible|excluyente|obligatori|experiencia|profesional en|titulo|titulad|egresad|tecnico en|tecnologo|conocimiento|manejo de|dominio de|certificaci|licencia|tarjeta profesional|nivel de|ingles|idioma|especializaci|maestria|deseable|se valora/;
+  const VERB_FIRST = /^(realizar|elaborar|supervisar|coordinar|gestionar|apoyar|ejecutar|desarrollar|disenar|liderar|controlar|verificar|planear|planificar|administrar|atender|asegurar|garantizar|implementar|participar|preparar|revisar|hacer|brindar|asesorar|velar|reportar|mantener|programar|analizar|evaluar|dirigir|realizara|seras|tendras|estaras|apoyaras|haras|liderara|responder|registrar|cumplir|promover|acompanar|identificar|definir|construir|crear|optimizar|negociar|capacitar|inspeccionar|documentar|consolidar|presentar|dar|llevar|contribuir|organizar|facturar|conciliar|liquidar|ensenar|evaluar|orientar|cuidar|administrar)\b/;
+  const NUMW = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
+
+  function category(n) {
+    if (LEGAL.test(n) && !/experiencia/.test(n)) return 'legal/elegibilidad';
+    if (Object.keys(LANGS).some((l) => has(n, l)) || /idioma|bilingue/.test(n)) return 'idioma';
+    if (/^(profesional|titulo|titulad|tecnico|tecnologo|licenciad|ingenier|contador|abogad|enfermer|medic|bachiller|egresad|estudiante|graduad|administrador|economista|psicolog|arquitect)/.test(n)) return 'formación';
+    if (/certificaci|certificad|licencia|tarjeta profesional|matricula profesional|curso .*vigente|acreditaci|diplomado/.test(n)) return 'certificación/licencia';
+    if (/(^|\s)(profesional en|titulo|pregrado|posgrado|especializaci|maestria|doctorado|carrera|estudios en|formacion en)/.test(n)) return 'formación';
+    if (/experiencia/.test(n) || /\d+\s*(anos|meses)/.test(n)) {
+      const rest = n.replace(/experiencia|laboral|profesional|general|minima|minimo|certificada|comprobada|demostrable|\(?\d+\)?|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|anos?|meses?|de|en|al menos|mas|como|requerida|indispensable|deseable/g, ' ');
+      return keyTerms(rest).length ? 'experiencia específica' : 'experiencia general';
+    }
+    if (TECH.some((t) => has(n, t)) || /manejo de|software|herramientas|programas|plataforma/.test(n)) return 'herramienta';
+    if (SOFT.some((s) => n.includes(s))) return 'competencia comportamental';
+    if (/capacidad (de|para)|habilidad (de|para)|orientaci|gestion de|planeaci|planificaci|analisis de|redaccion|elaboracion de/.test(n)) return 'competencia profesional';
+    return 'conocimiento técnico';
+  }
+  function yearsIn(n) {
+    if (!/experiencia/.test(n) || /(mayor|menor) de \d|edad/.test(n)) return null;
+    const t = n.replace(/\b(un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\b(?=\s*\(?\d*\)?\s*(anos|meses))/g, (w) => NUMW[w]);
+    const m = t.match(/(\d+(?:[.,]\d+)?)\s*\(?\d*\)?\s*\+?\s*(anos|ano|meses|mes)/);
+    if (!m) return null;
+    const v = parseFloat(m[1].replace(',', '.'));
+    return m[2].startsWith('mes') ? +(v / 12).toFixed(2) : v;
+  }
+  function importance(cat, type, years) {
+    let i = { 'formación': 3, 'experiencia específica': 3, 'experiencia general': 2, 'herramienta': 2, 'conocimiento técnico': 2, 'certificación/licencia': 2, 'idioma': 2, 'competencia profesional': 2, 'competencia comportamental': 1, 'legal/elegibilidad': 1 }[cat] || 2;
+    if (type === 'deseable') i = Math.max(1, i - 1);
+    if (years && type === 'obligatorio') i = 3;
+    const why = { 3: 'Define el núcleo del cargo', 2: 'Relevante para el desempeño del cargo', 1: 'Complementario' }[i];
+    return { i, why: `${why} (categoría «${cat}», ${type}).` };
+  }
+  function parseJob({ jobText, title, company }) {
+    const lines = jobText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const out = { title: title || null, company: company || null, location: null, modality: null, sector: null, roleLevel: null, requirements: [], responsibilities: [], conditions: [], benefits: [], corporate: [], ambiguities: [] };
+    const anyHead = lines.some((l) => headType(l));
+    let sec = anyHead ? 'intro' : 'free';
+    const seen = new Set();
+    const addReq = (text, type, ambiguousNote) => {
+      const n = nz(text); if (n.length < 6 || seen.has(n)) return; seen.add(n);
+      let t = type;
+      if (/deseable|se valora|valorad|plus|preferible|ideal|ventaja|suma puntos/.test(n)) t = 'deseable';
+      else if (/indispensable|obligatori|excluyente|imprescindible|se requiere|requerid/.test(n)) t = 'obligatorio';
+      const cat = category(n.replace(/^(deseable|indispensable|obligatorio|se valora|plus)\s*:?\s*/, ''));
+      const years = cat.startsWith('experiencia') ? yearsIn(n) : null;
+      const imp = importance(cat, t, years);
+      out.requirements.push({ text: capFirst(text.replace(/^(deseable|indispensable|se valora|plus)\s*:\s*/i, '').replace(/[.;]+$/, '').trim()), category: cat, type: t, importance: imp.i, importanceReason: imp.why, source: text, sourceVerified: true, years, ambiguous: !!ambiguousNote, ambiguityNote: ambiguousNote || '' });
+    };
+    const route = (text, ctx) => {
+      const n = nz(text);
+      if (!n || n.length < 4) return;
+      const lab = text.match(/^\s*(empresa|compa[nñ][ií]a|cargo|puesto|vacante|ubicaci[oó]n|ciudad|lugar(?: de trabajo)?|modalidad)\s*:\s*(.+)$/i);
+      if (lab) { const k = nz(lab[1]); if (/empresa|compania/.test(k)) out.company ||= lab[2].trim(); else if (/cargo|puesto|vacante/.test(k)) out.title ||= lab[2].trim(); else if (/modalidad/.test(k)) out.modality ||= lab[2].trim(); else out.location ||= lab[2].trim().replace(/[.;]\s*modalidad.*$/i, ''); if (!/modalidad/.test(k)) return; }
+      if (ctx === 'apply') return;
+      if (ctx === 'corp') return out.corporate.push(text);
+      if (ctx === 'ben') return out.benefits.push(text);
+      if (ctx === 'cond') { if (LEGAL.test(n)) return addReq(text, 'obligatorio'); return out.conditions.push(text); }
+      if (ctx === 'fun') { if (/^(experiencia|conocimiento|manejo|dominio)/.test(n)) return addReq(text, 'deseable', 'Aparece dentro de las funciones; se clasificó como deseable. Verifica si es exigido.'); return out.responsibilities.push(text); }
+      // Contexto de requisitos, deseables, introducción o texto sin encabezados.
+      if (LEGAL.test(n) && !/experiencia/.test(n)) return addReq(text, ctx === 'des' ? 'deseable' : 'obligatorio');
+      if (BEN.test(n) && !REQ_HINT.test(n)) return out.benefits.push(text);
+      if (COND.test(n) && !REQ_HINT.test(n)) return out.conditions.push(text);
+      if (VERB_FIRST.test(n) && !/experiencia en|capacidad (de|para)|habilidad para/.test(n)) return out.responsibilities.push(text);
+      if (ctx === 'req') return addReq(text, 'obligatorio');
+      if (ctx === 'des') return addReq(text, 'deseable');
+      if (REQ_HINT.test(n)) return addReq(text, /deseable|valora|plus/.test(n) ? 'deseable' : 'obligatorio', ctx === 'free' ? 'La vacante no separa requisitos y funciones; se clasificó por su contenido.' : 'Aparece fuera de la sección de requisitos; verifica si es exigido.');
+      if (ctx === 'intro' || ctx === 'free') out.corporate.push(text);
+    };
+    const META = /^\s*(empresa|compania|compañia|compañía|cargo|puesto|vacante|ubicacion|ubicación|ciudad|lugar de trabajo|modalidad)\s*:/i;
+    lines.forEach((line, idx) => {
+      if (META.test(line)) { route(line.replace(/^[\s•·▪◦>*\-–—]+/, ''), sec); const mm = nz(line).match(/modalidad\s*:?\s*(\w+)/); if (mm && !out.modality) out.modality = /hibrid/.test(mm[1]) ? 'Híbrido' : /remot/.test(mm[1]) ? 'Remoto' : /presencial/.test(mm[1]) ? 'Presencial' : null; return; }
+      const h = headType(line);
+      if (h) { sec = h.type; if (h.rest) h.rest.split(/(?<=[.;])\s+(?=[A-ZÁÉÍÓÚÑ])/).forEach((p) => route(p, sec)); return; }
+      const body = line.replace(/^[\s•·▪◦>*\-–—]+|^\d+[.)]\s+/g, '').trim();
+      if (idx === 0 && !out.title && body.length < 90 && !/[.:]$/.test(body) && !REQ_HINT.test(nz(body))) { out.title = body; return; }
+      // Frases largas: se dividen en oraciones para no mezclar requisitos con condiciones.
+      (body.length > 140 ? body.split(/(?<=[.;])\s+/) : [body]).forEach((p) => route(p, sec));
+    });
+    const N = nz(jobText);
+    out.modality ||= /hibrid/.test(N) ? 'Híbrido' : /remot|teletrabajo/.test(N) ? 'Remoto' : /presencial/.test(N) ? 'Presencial' : null;
+    const SECT = [['Construcción e ingeniería', /obra|construcci|ingenier|vial|estructur|interventor/], ['Salud', /paciente|clinic|hospital|enfermer|medic|salud/], ['Tecnología', /software|desarroll|programaci|backend|frontend|datos|sistemas/], ['Finanzas y contabilidad', /contab|financ|niif|tribut|tesorer/], ['Educación', /docente|estudiantes|aula|colegio|pedagog/], ['Administración', /administrativ|proveedores|compras|gestion documental/], ['Logística', /logistic|inventari|almacen|distribuci/], ['Ventas y mercadeo', /ventas|comercial|mercadeo|marketing/], ['Derecho', /juridic|abogad|legal|litig/], ['Recursos humanos', /talento humano|seleccion|nomina|recursos humanos/], ['Seguridad y salud en el trabajo', /sst|sg-sst|salud ocupacional|hseq/]];
+    out.sector = (SECT.find(([, re]) => re.test(N)) || ['No determinado'])[0];
+    const TL = nz(out.title || '');
+    out.roleLevel = /gerente|director/.test(TL) ? 'directivo' : /jefe|coordinador|lider/.test(TL) ? 'coordinación' : /junior|auxiliar|asistente|practicante|aprendiz/.test(TL) ? 'operativo / junior' : /senior|especialista/.test(TL) ? 'profesional senior' : /tecnico|tecnologo|operari/.test(TL) ? 'técnico' : 'profesional';
+    if (!anyHead) out.ambiguities.push({ text: 'Estructura de la vacante', note: 'La oferta no tiene encabezados (Requisitos, Funciones…). La clasificación se hizo por contenido: revísala.' });
+    out.requirements.filter((r) => r.ambiguous).forEach((r) => out.ambiguities.push({ text: r.text, note: r.ambiguityNote }));
+    if (!out.requirements.some((r) => r.years) && /experiencia/.test(N)) out.ambiguities.push({ text: 'Años de experiencia', note: 'La vacante pide experiencia pero no indica un número de años: no se exige un mínimo.' });
+    out.requirements = out.requirements.slice(0, 40).map((r, i) => ({ id: 'r' + (i + 1), ...r }));
+    if (!out.requirements.length) throw new Error('No se identificaron requisitos de selección. Pega la vacante completa, idealmente con una línea o viñeta por requisito.');
+    return out;
+  }
+
+  /* ---------------- 2. Comparación con la hoja de vida ---------------- */
+  /** Frase contenida en un texto comparando raíces palabra a palabra (tolera plural y género). */
+  const stemSeq = (t) => ' ' + words(t).map(stem).join(' ') + ' ';
+  const phraseIn = (text, p) => stemSeq(text).includes(stemSeq(p));
+  function groupsIn(n) { return SYN.filter((g) => g.some((p) => phraseIn(n, p))); }
+  const longestIn = (g, t) => g.filter((p) => phraseIn(t, p)).sort((a, b) => b.length - a.length)[0];
+  const CAT_REC = {
+    'formación': 'Si tienes este título, escríbelo con su nombre oficial, la institución y el año.',
+    'experiencia específica': 'Si tienes esta experiencia, descríbela en el cargo correspondiente con funciones y fechas.',
+    'experiencia general': 'Revisa que todas tus experiencias tengan fecha de inicio y fin (mes y año).',
+    'herramienta': 'Si la manejas, inclúyela en Habilidades y menciona en qué cargo o proyecto la usaste.',
+    'conocimiento técnico': 'Si tienes este conocimiento, muéstralo en una función, curso o proyecto concreto.',
+    'certificación/licencia': 'Si la tienes, agrégala en Certificaciones con entidad emisora y vigencia.',
+    'idioma': 'Indica el idioma con su nivel (p. ej., B1/B2 del MCER) y, si existe, el certificado.',
+    'competencia profesional': 'Demuéstrala con una función o logro concreto en tu experiencia.',
+    'competencia comportamental': 'Las competencias se demuestran mejor con logros o responsabilidades concretas que con adjetivos.',
+    'legal/elegibilidad': 'Este requisito normalmente se verifica en el proceso, no en la hoja de vida.',
+  };
+  function compare({ resumeText, requirements }) {
+    const { lines } = numberLines(resumeText);
+    const secs = detectSections(resumeText);
+    const L = lines.map((l, i) => ({ i: i + 1, text: l, n: nz(l), stems: new Set(words(l).map(stem)), sec: sectionOfLine(secs, i + 1) }));
+    const CV = nz(resumeText);
+    const yrs = yearsOf(resumeText);
+    const items = requirements.map((r) => {
+      const rn = nz(r.text);
+      const kt = keyTerms(r.text);
+      const groups = groupsIn(rn);
+      const base = { id: r.id, evidence: [], equivalence: null, humanValidation: false, humanValidationReason: '', verifiedNote: '' };
+      // Idiomas: idioma + nivel
+      if (r.category === 'idioma') {
+        const lang = Object.keys(LANGS).find((l) => has(rn, l)) || (has(rn, 'bilingue') ? 'ingles' : null);
+        const need = levelOf(rn);
+        const hit = lang && L.find((x) => has(x.n, lang) || (lang === 'ingles' && has(x.n, 'english')));
+        if (!hit) return { ...base, status: 'no_evidencia', evidenceQuality: 'ninguna', justification: `La HV no menciona el idioma ${LANGS[lang] || 'solicitado'}.`, missing: `Idioma ${LANGS[lang] || ''}${need ? ' nivel ' + LEVEL_NAME[need] : ''}.`, recommendation: CAT_REC.idioma };
+        const got = levelOf(hit.text);
+        const st = !need ? 'cumple' : got == null ? 'parcial' : got >= need ? 'cumple' : 'parcial';
+        return { ...base, status: st, evidence: [{ quote: hit.text, line: hit.i }], evidenceQuality: got != null ? 'directa' : 'indirecta', justification: `La línea ${hit.i} indica ${LANGS[lang]}${got ? ' con nivel ' + LEVEL_NAME[got] : ' sin nivel'}${need ? `; la vacante pide nivel ${LEVEL_NAME[need]}` : ''}.`, missing: st === 'cumple' ? '' : got == null ? 'El nivel del idioma no está indicado.' : `Nivel declarado (${LEVEL_NAME[got]}) inferior al solicitado (${LEVEL_NAME[need]}).`, recommendation: st === 'cumple' ? '' : CAT_REC.idioma, humanValidation: st !== 'cumple', humanValidationReason: st !== 'cumple' ? 'Confirmar el nivel real del idioma.' : '' };
+      }
+      // Coincidencia por términos + equivalencias
+      const scored = L.map((x) => {
+        const covered = new Set(kt.filter((k) => x.stems.has(k)));
+        let eq = null;
+        groups.forEach((g) => {
+          const cvP = longestIn(g, x.n);
+          if (cvP) { const reqP = longestIn(g, rn); words(reqP).map(stem).forEach((s) => covered.add(s)); if (stemSeq(cvP) !== stemSeq(reqP) && !phraseIn(x.n, reqP)) eq = { jobTerm: reqP, cvTerm: cvP }; }
+        });
+        // bonus de sección adecuada
+        const secOk = (r.category === 'formación' && /Formación/.test(x.sec)) || (r.category.startsWith('experiencia') && /Experiencia|Perfil/.test(x.sec)) || (['herramienta', 'conocimiento técnico'].includes(r.category) && /Habilidades|Herramientas|Experiencia/.test(x.sec)) || (r.category === 'certificación/licencia' && /Certific|complementaria|Formación/.test(x.sec));
+        return { x, cov: kt.length ? covered.size / kt.length : 0, covered, eq, secOk };
+      }).filter((s) => s.cov > 0).sort((a, b) => b.cov - a.cov || b.secOk - a.secOk);
+      if (r.category === 'legal/elegibilidad' && (!scored.length || scored[0].cov < 0.5)) {
+        return { ...base, status: 'no_aplica', evidenceQuality: 'ninguna', justification: 'Requisito de elegibilidad que no suele constar en una hoja de vida; no se puede evaluar con este documento.', missing: '', recommendation: CAT_REC['legal/elegibilidad'], humanValidation: true, humanValidationReason: 'Se verifica en el proceso de selección.' };
+      }
+      if (!kt.length) return { ...base, status: 'no_aplica', evidenceQuality: 'ninguna', justification: 'El requisito no contiene términos evaluables.', missing: '', recommendation: '' };
+      const top = scored.slice(0, 2);
+      const union = new Set(top.flatMap((s) => [...s.covered]));
+      const cov = union.size / kt.length;
+      const best = top[0];
+      let status = !best ? 'no_evidencia' : cov >= 0.75 ? 'cumple' : cov >= 0.4 ? 'parcial' : 'no_evidencia';
+      const missingTerms = uniq(words(r.text).filter((w) => !STOP.has(w) && w.length >= 3 && !/^\d+$/.test(w) && !union.has(stem(w))));
+      const foundTerms = uniq(words(r.text).filter((w) => !STOP.has(w) && w.length >= 3 && union.has(stem(w))));
+      let just = best && status !== 'no_evidencia'
+        ? `Se encontraron ${foundTerms.length} de ${kt.length} términos clave (${foundTerms.join(', ')}) en ${top.map((s) => `la línea ${s.x.i}${s.x.sec ? ' (' + s.x.sec + ')' : ''}`).join(' y ')}.`
+        : `La HV no contiene los términos clave del requisito (${missingTerms.slice(0, 6).join(', ') || r.text})${best ? `; solo hay una coincidencia débil en la línea ${best.x.i}` : ''}.`;
+      let missing = status === 'cumple' ? '' : missingTerms.length ? `No se evidencia: ${missingTerms.join(', ')}.` : '';
+      const eq = top.find((s) => s.eq)?.eq || null;
+      // Años de experiencia
+      if (r.years && status !== 'no_evidencia') {
+        if (!yrs.ranges) { just += ' No se encontraron rangos de fechas para calcular los años.'; if (status === 'cumple') status = 'parcial'; missing += ' Fechas de inicio y fin de los cargos.'; }
+        else if (yrs.years < r.years) { just += ` Según las fechas de la HV hay ~${yrs.years} años acumulados; se piden ${r.years}.`; if (status === 'cumple') status = 'parcial'; missing += ` Faltan ~${+(r.years - yrs.years).toFixed(1)} años según las fechas.`; }
+        else just += ` Según las fechas de la HV hay ~${yrs.years} años acumulados (se piden ${r.years}). El cálculo suma toda la experiencia fechada: confirma que corresponde a la experiencia solicitada.`;
+      }
+      const evidence = status === 'no_evidencia' ? [] : top.filter((s) => s.cov >= 0.25).map((s) => ({ quote: s.x.text, line: s.x.i }));
+      const human = !!eq || status === 'parcial' || r.category === 'competencia comportamental' || (r.years && status !== 'no_evidencia');
+      return {
+        ...base, status, evidence,
+        equivalence: eq ? { ...eq, rationale: 'Términos reconocidos como equivalentes en el diccionario profesional de CVMatch.' } : null,
+        evidenceQuality: status === 'no_evidencia' ? 'ninguna' : cov >= 0.75 && !eq ? 'directa' : cov >= 0.4 ? 'indirecta' : 'inferida',
+        justification: just + (eq ? ` Equivalencia: «${eq.jobTerm}» ≈ «${eq.cvTerm}».` : ''),
+        missing: missing.trim(),
+        recommendation: status === 'cumple' ? '' : CAT_REC[r.category] || '',
+        humanValidation: human,
+        humanValidationReason: human ? (eq ? 'Confirmar que la equivalencia aplica en este cargo.' : r.years ? 'El cálculo de años es aproximado.' : status === 'parcial' ? 'La coincidencia es parcial: revisa el sentido.' : 'Las competencias comportamentales requieren valoración humana.') : '',
+      };
+    });
+    const byId = new Map(items.map((i) => [i.id, i]));
+    const present = [], missingK = [], equivalent = [];
+    requirements.forEach((r) => {
+      const it = byId.get(r.id);
+      const tw = uniq(words(r.text).filter((w) => !STOP.has(w) && w.length >= 4 && !/^\d+$/.test(w)));
+      tw.forEach((w) => (CV.includes(w) ? present : missingK).push(w));
+      if (it?.equivalence) equivalent.push({ job: it.equivalence.jobTerm, cv: it.equivalence.cvTerm });
+    });
+    const req = (id) => requirements.find((r) => r.id === id);
+    const mand = requirements.filter((r) => r.type === 'obligatorio');
+    const okM = mand.filter((r) => byId.get(r.id)?.status === 'cumple');
+    const noM = mand.filter((r) => byId.get(r.id)?.status === 'no_evidencia');
+    return {
+      items,
+      strengths: items.filter((i) => i.status === 'cumple').slice(0, 8).map((i) => ({ text: `Evidencia de «${req(i.id).text}»`, lines: i.evidence.map((e) => e.line) })),
+      gaps: items.filter((i) => i.status === 'no_evidencia').slice(0, 8).map((i) => ({ text: `Sin evidencia de «${req(i.id).text}» (${req(i.id).type})`, requirementIds: [i.id] })),
+      keywords: { present: uniq(present).slice(0, 30), missing: uniq(missingK).slice(0, 30), equivalent: equivalent.slice(0, 20) },
+      summary: `${okM.length} de ${mand.length} requisitos obligatorios tienen evidencia suficiente${noM.length ? `; ${noM.length} no se evidencian en el documento (${noM.map((r) => r.text).slice(0, 3).join('; ')})` : ''}. Análisis por reglas y equivalencias: revisa los marcados «Validar».`,
+    };
+  }
+
+  /* ---------------- 3. Optimización integral ---------------- */
+  const VERBS = [['elaboracion de', 'Elaboré'], ['elaboracion', 'Elaboré'], ['supervision de', 'Supervisé'], ['coordinacion de', 'Coordiné'], ['gestion de', 'Gestioné'], ['apoyo en', 'Apoyé'], ['apoyo a', 'Apoyé a'], ['desarrollo de', 'Desarrollé'], ['realizacion de', 'Realicé'], ['diseno de', 'Diseñé'], ['administracion de', 'Administré'], ['atencion de', 'Atendí'], ['atencion a', 'Atendí a'], ['analisis de', 'Analicé'], ['planeacion de', 'Planeé'], ['planificacion de', 'Planifiqué'], ['revision de', 'Revisé'], ['implementacion de', 'Implementé'], ['ejecucion de', 'Ejecuté'], ['liderazgo de', 'Lideré'], ['participacion en', 'Participé en'], ['preparacion de', 'Preparé'], ['registro de', 'Registré'], ['negociacion de', 'Negocié'], ['negociacion y', 'Negocié y'], ['evaluacion de', 'Evalué'], ['inspeccion de', 'Inspeccioné'], ['verificacion de', 'Verifiqué'], ['programacion de', 'Programé'], ['seguimiento a', 'Hice seguimiento a'], ['seguimiento de', 'Hice seguimiento de'], ['control de', 'Realicé control de'], ['manejo de', 'Manejé'], ['construccion de', 'Construí'], ['capacitacion de', 'Capacité a'], ['asesoria a', 'Asesoré a'], ['direccion de', 'Dirigí'], ['liquidacion de', 'Liquidé'], ['conciliacion de', 'Concilié'], ['digitacion de', 'Digité'], ['levantamiento de', 'Realicé el levantamiento de'], ['mantenimiento de', 'Realicé el mantenimiento de'], ['ensenanza de', 'Enseñé'], ['redaccion de', 'Redacté'], ['organizacion de', 'Organicé'], ['actualizacion de', 'Actualicé'], ['facturacion de', 'Facturé'], ['venta de', 'Vendí'], ['recepcion de', 'Recibí']];
+  const fixSpacing = (l) => l.replace(/\s{2,}/g, ' ').replace(/\s+([,.;:])/g, '$1').replace(/([,;:])(?=[A-Za-zÁÉÍÓÚÑáéíóúñ])/g, '$1 ').replace(/\b(\p{L}{2,})\s+\1\b/giu, '$1').replace(/\.{2,}$/, '.').replace(/,\s*\./g, '.').trim();
+  const capFirst = (t) => t.replace(/^(\p{Ll})/u, (c) => c.toUpperCase());
+  function toActive(t) {
+    const n = nz(t);
+    // nz conserva la longitud de cada carácter (á→a, ñ→n), así que el prefijo se corta en la misma posición del original.
+    for (const [k, v] of VERBS) if (n.startsWith(k + ' ')) return capFirst(v) + ' ' + t.slice(k.length).trimStart();
+    return null;
+  }
+  const isBulletLine = (l) => /^[•·▪◦*\-–]\s+/.test(l);
+  const stripBullet = (l) => l.replace(/^[•·▪◦*\-–]\s+/, '');
+  const hasDate = (l) => /(19|20)\d{2}|presente|actualidad|actual\b/i.test(l);
+  const ORDER = ['Perfil', 'Experiencia', 'Logros', 'Formación académica', 'Formación complementaria', 'Certificaciones', 'Habilidades / conocimientos', 'Herramientas', 'Competencias', 'Idiomas', 'Proyectos y publicaciones', 'Referencias'];
+  const NICE = { 'Perfil': 'Perfil profesional', 'Experiencia': 'Experiencia laboral', 'Habilidades / conocimientos': 'Habilidades técnicas' };
+  const titleCase = (h) => { const t = h.replace(/[:\-–—_=*#|]+$/g, '').trim(); return t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t; };
+
+  function optimize({ resumeText, job, analysis }) {
+    const { lines } = numberLines(resumeText);
+    const secs = detectSections(resumeText);
+    const reqs = job.requirements || [];
+    const st = new Map((analysis || []).map((a) => [a.id, a]));
+    const jobStems = new Set(reqs.flatMap((r) => keyTerms(r.text)));
+    const changes = [];
+    let cid = 0;
+    const addChange = (c) => { const id = 'c' + (++cid); changes.push({ id, requirementIds: [], justification: '', needsConfirmation: false, pendingInfo: '', applied: true, ...c }); return id; };
+    const relatedReqs = (t) => reqs.filter((r) => { const k = keyTerms(r.text); return k.length && k.filter((s) => words(t).map(stem).includes(s)).length / k.length >= 0.5; }).map((r) => r.id).slice(0, 4);
+
+    // Encabezado: nombre, contacto y posible título existente.
+    const head = secs[0];
+    const headLines = lines.slice(head.start - 1, head.end);
+    const name = headLines[0] || '';
+    const contact = [], extraHead = [];
+    headLines.slice(1).forEach((l) => (/@|\+?\d[\d\s().-]{6,}|linkedin|github|http|www\.|calle|carrera|cra\.?|barrio|^[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(,\s*[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)?$/i.test(l) || l.includes('|') ? contact.push(...l.split(/\s*\|\s*/).filter(Boolean)) : extraHead.push(l)));
+
+    // Secciones del cuerpo con bloques.
+    const seenLines = new Set();
+    const body = secs.slice(1).map((s, idx) => {
+      const ls = lines.slice(s.start, s.end).map((t, k) => ({ t, n: s.start + k + 1 }));
+      const blocks = [];
+      ls.forEach(({ t, n }) => {
+        const key = nz(stripBullet(t));
+        if (seenLines.has(key) && key.length > 15) {
+          blocks.push({ kind: 'bullet', text: '', sourceLines: [n], changeId: addChange({ section: titleCase(s.heading), type: 'eliminación', original: t, proposed: '', reason: 'Línea repetida en la hoja de vida.', justification: `Ya aparece antes en el documento (L${n}).` }) });
+          return;
+        }
+        seenLines.add(key);
+        const bullet = isBulletLine(t) || (/Experiencia|Logros/.test(s.name) && !hasDate(t) && t.length > 40);
+        const kind = bullet ? 'bullet' : hasDate(t) && t.length < 140 ? 'entry' : /Formación|Certific/.test(s.name) && t.length < 120 ? 'entry' : 'paragraph';
+        const orig = stripBullet(t);
+        let prop = capFirst(fixSpacing(orig));
+        let type = prop !== orig ? 'ortografía' : null, reason = 'Corrige espacios, puntuación, mayúscula inicial o palabras repetidas.';
+        if (kind === 'bullet') { const a = toActive(prop); if (a) { prop = a; type = 'redacción'; reason = 'Redacta la función con un verbo de acción en primera persona (más claro para reclutadores y ATS).'; } }
+        // Habilidades: orden según la vacante (sin agregar ni quitar).
+        if (/Habilidades|Herramientas/.test(s.name) && /[,;]/.test(prop) && kind !== 'bullet') {
+          const parts = prop.replace(/\.$/, '').split(/\s*[,;]\s*/).filter(Boolean);
+          const rel = (p) => keyTerms(p).some((k) => jobStems.has(k)) || groupsIn(nz(p)).some((g) => reqs.some((r) => g.some((x) => phraseIn(r.text, x))));
+          const re = [...parts.filter(rel), ...parts.filter((p) => !rel(p))];
+          if (re.join() !== parts.join()) { prop = re.join(', '); type = 'reorganización'; reason = 'Pone primero las habilidades que pide la vacante; no agrega ni quita ninguna.'; }
+        }
+        blocks.push({ kind, text: prop, sourceLines: [n], changeId: type ? addChange({ section: titleCase(s.heading), type, original: t, proposed: prop, reason, requirementIds: relatedReqs(prop), justification: `Mismo contenido de la línea ${n}; no se agregan datos.` }) : null });
+      });
+      return { heading: NICE[s.name] && nz(s.heading).length < 4 ? NICE[s.name] : titleCase(s.heading), name: s.name, originalOrder: idx + 1, blocks };
+    }).filter((s) => s.blocks.length);
+
+    const findSec = (n) => body.find((s) => s.name === n);
+    // Términos de la vacante respaldados por la HV (con la grafía de la HV).
+    const evidencedPhrases = uniq(reqs.filter((r) => ['cumple', 'parcial'].includes(st.get(r.id)?.status) && !['legal/elegibilidad', 'idioma', 'competencia comportamental'].includes(r.category)).flatMap((r) => {
+      const g = groupsIn(nz(r.text)).map((gr) => longestIn(gr, resumeText)).filter(Boolean);
+      const tools = TECH.filter((t) => has(nz(r.text), t) && has(nz(resumeText), t));
+      return [...g, ...tools];
+    })).slice(0, 5).map((p) => { const m = resumeText.match(new RegExp(p.replace(/[.+]/g, '\\$&').replace(/[aeiou]/g, (v) => `[${v}${{ a: 'á', e: 'é', i: 'í', o: 'ó', u: 'ú' }[v]}]`), 'i')); return m ? m[0] : p; });
+
+    // Título del perfil.
+    const degreeLine = (findSec('Formación académica')?.blocks[0]?.text || '').split(/\s+[—–|-]\s+|,/)[0];
+    const perfil = findSec('Perfil');
+    const perfilBase = perfil ? (perfil.blocks[0]?.text || '').split(/\s+con\s+|,|\./)[0] : '';
+    let headline = { text: extraHead[0] || '', changeId: null };
+    const baseTitle = (perfilBase && perfilBase.length < 60 ? perfilBase : degreeLine || '').trim();
+    if (!headline.text && baseTitle) {
+      const prop = capFirst([baseTitle, ...evidencedPhrases.slice(0, 2).map(capFirst)].join(' | '));
+      headline = { text: prop, changeId: addChange({ section: 'Encabezado', type: 'redacción', original: '', proposed: prop, reason: 'Agrega un título de perfil que resume tu formación y lo más relevante para la vacante.', requirementIds: relatedReqs(prop), justification: 'Construido solo con términos que ya aparecen en tu HV.' }) };
+    }
+    // Perfil profesional.
+    if (perfil && evidencedPhrases.length) {
+      const b = perfil.blocks[0];
+      const missingInPerfil = evidencedPhrases.filter((p) => !nz(b.text).includes(nz(p)));
+      if (missingInPerfil.length >= 2) {
+        const before = b.changeId ? changes.find((c) => c.id === b.changeId) : null;
+        const prop = `${(before ? before.proposed : b.text).replace(/\.?\s*$/, '.')} Experiencia y conocimientos en ${missingInPerfil.slice(0, 4).join(', ').replace(/, ([^,]*)$/, ' y $1')}.`;
+        if (before) { before.proposed = prop; before.type = 'palabra clave'; before.reason = 'Hace visibles en el perfil términos de la vacante que ya están respaldados en tu HV.'; before.requirementIds = relatedReqs(prop); }
+        else b.changeId = addChange({ section: perfil.heading, type: 'palabra clave', original: lines[b.sourceLines[0] - 1], proposed: prop, reason: 'Hace visibles en el perfil términos de la vacante que ya están respaldados en tu HV.', requirementIds: relatedReqs(prop), justification: 'Cada término agregado aparece en otra sección de tu HV.' });
+        b.text = prop;
+      }
+    } else if (!perfil) {
+      const exp = findSec('Experiencia');
+      const lastRole = (exp?.blocks.find((x) => x.kind === 'entry')?.text || '').split(/\s+[—–|-]\s+/)[0];
+      if (baseTitle || lastRole) {
+        const prop = `${capFirst(baseTitle || lastRole)}${lastRole && baseTitle ? ` con experiencia como ${lastRole.toLowerCase()}` : ''}${evidencedPhrases.length ? `. Conocimientos en ${evidencedPhrases.slice(0, 4).join(', ')}` : ''}. [COMPLETAR: añade 1–2 frases sobre tu enfoque o logros reales]`;
+        body.unshift({ heading: 'Perfil profesional', name: 'Perfil', originalOrder: null, blocks: [{ kind: 'paragraph', text: prop, sourceLines: [], changeId: addChange({ section: 'Perfil profesional', type: 'pendiente de confirmación', original: '', proposed: prop, reason: 'La HV no tiene perfil profesional; los ATS y reclutadores lo leen primero.', justification: 'Redactado solo con datos de tu HV; completa el marcador con información real.', needsConfirmation: true, pendingInfo: 'Revisa el texto y reemplaza el marcador por información verdadera.' }) }] });
+      }
+    }
+    // Requisitos sin evidencia: se pregunta, nunca se afirma.
+    const TARGET = { 'formación': 'Formación académica', 'herramienta': 'Habilidades / conocimientos', 'conocimiento técnico': 'Habilidades / conocimientos', 'idioma': 'Idiomas', 'certificación/licencia': 'Certificaciones' };
+    reqs.filter((r) => st.get(r.id)?.status === 'no_evidencia' && TARGET[r.category]).slice(0, 8).forEach((r) => {
+      const name = TARGET[r.category];
+      let s = findSec(name);
+      if (!s) { s = { heading: NICE[name] || name, name, originalOrder: null, blocks: [] }; body.push(s); }
+      const prop = `${r.text} [COMPLETAR: confirma si lo tienes e indica nivel, entidad o contexto real; si no, rechaza este cambio]`;
+      s.blocks.push({ kind: 'bullet', text: prop, sourceLines: [], changeId: addChange({ section: s.heading, type: 'pendiente de confirmación', original: '', proposed: prop, reason: `La vacante pide «${r.text}» y tu HV no lo evidencia.`, requirementIds: [r.id], justification: 'Solo debe incluirse si es verdad.', needsConfirmation: true, pendingInfo: `¿Tienes «${r.text}»? Si es así, edita el texto con el dato real; si no, recházalo.` }) });
+    });
+    // Orden recomendado de secciones.
+    const rank = (s) => { const i = ORDER.indexOf(s.name); return i < 0 ? 99 : i; };
+    const sorted = [...body].sort((a, b) => rank(a) - rank(b));
+    const reordered = sorted.some((s, i) => s !== body[i]);
+    return {
+      header: { name, contact, headline },
+      sections: sorted.map((s, i) => ({ id: 's' + (i + 1), heading: s.heading, originalHeading: s.heading, originalOrder: s.originalOrder, blocks: s.blocks })),
+      changes,
+      sectionOrderChange: reordered ? { reason: 'Ordena las secciones según la estructura más leída por reclutadores y ATS: perfil, experiencia, formación, habilidades e idiomas.' } : null,
+      notes: ['Propuesta generada por reglas en tu navegador (sin IA): corrige forma y estructura y hace visibles términos ya respaldados. No inventa información; lo que falta se te pregunta con «[COMPLETAR]».'],
+    };
+  }
+
+  /* ---------------- 4. Presentación visual (reglas sobre el render y la estructura) ---------------- */
+  function visual({ facts = {}, metrics = [], label, totalPages, pages }) {
+    pages = pages || metrics.length || 1; totalPages = totalPages || pages;
+    let score = 100; const problems = [], strengths = [], aspects = [], notEvaluable = [];
+    const P = (pen, issue, location, category, leg, ats, rec, priority, basis) => { score -= pen; problems.push({ issue, location, category, legibilityImpact: leg, atsImpact: ats, recommendation: rec, priority, basis }); };
+    const A = (aspect, rating, assessment) => aspects.push({ aspect, rating, assessment });
+    const m0 = metrics[0] || {};
+    const gutterPages = metrics.filter((m) => /detectado a/.test(m.canalVerticalCentral || '') || /^(izquierda|derecha)/.test(m.barraLateral || '')).map((m) => m.pagina);
+    const cols = (facts.seccionesConVariasColumnas || 0) > 0 || gutterPages.length > 0;
+    if (cols) { P(18, 'Diseño en varias columnas' + (metrics.some((m) => /^(izq|der)/.test(m.barraLateral || '')) ? ' (barra lateral)' : ''), gutterPages.length ? `pág. ${gutterPages.join(', ')}` : 'documento', 'ats', 'bajo', 'alto', 'Usa una sola columna; muchos ATS leen las columnas mezcladas.', 'alta', gutterPages.length ? 'métricas de píxeles' : 'estructura del archivo'); A('Columnas', 'problema', 'Se detectó más de una columna.'); }
+    else { strengths.push('Una sola columna (según los píxeles de la página).'); A('Columnas', 'bien', 'Una sola columna.'); }
+    if (facts.tablas > 0) { P(12, `${facts.tablas} tabla(s) en el documento`, 'documento', 'ats', 'bajo', 'alto', 'Reemplaza las tablas por texto lineal.', 'alta', 'estructura del archivo'); A('Tablas', 'problema', `${facts.tablas} tabla(s).`); }
+    else if (facts.formato === 'DOCX' || facts.tablas === 0) A('Tablas', 'bien', 'Sin tablas.'); else A('Tablas', 'no evaluable', 'No detectable en PDF.');
+    if (facts.cuadrosDeTexto > 0) P(12, `${facts.cuadrosDeTexto} cuadro(s) de texto`, 'documento', 'ats', 'bajo', 'alto', 'Pasa ese contenido al cuerpo del documento.', 'alta', 'estructura del archivo');
+    if (facts.encabezadosOPiesConTexto > 0) { P(8, 'Información en encabezado o pie de página', 'encabezado/pie', 'ats', 'ninguno', 'medio', 'No pongas datos esenciales (nombre, contacto) en encabezados o pies.', 'media', 'estructura del archivo'); A('Encabezados y pies de página', 'mejorable', 'Contienen texto.'); }
+    else if (facts.formato === 'DOCX') A('Encabezados y pies de página', 'bien', 'Sin texto en encabezados o pies.'); else A('Encabezados y pies de página', 'no evaluable', 'No se distinguen en PDF.');
+    if (facts.imagenesOFormas > 0) { P(5, `${facts.imagenesOFormas} imagen(es), fotografía(s) o forma(s)`, 'documento', 'ats', 'bajo', 'medio', 'Verifica que ninguna contenga texto o datos esenciales; la foto es opcional según el país.', 'media', 'estructura del archivo'); A('Elementos gráficos, fotografías e iconos', 'mejorable', `${facts.imagenesOFormas} elemento(s) gráfico(s).`); }
+    else A('Elementos gráficos, fotografías e iconos', facts.formato === 'DOCX' ? 'bien' : 'no evaluable', facts.formato === 'DOCX' ? 'Sin imágenes.' : 'En PDF solo se estiman por color y zonas oscuras.');
+    const mg = m0.margenesCm;
+    if (mg) {
+      const lo = Math.min(mg.izquierdo, mg.derecho), hi = Math.max(mg.izquierdo, mg.derecho);
+      if (lo < 1.2 && !cols) { P(6, `Márgenes estrechos (~${lo} cm)`, 'pág. 1', 'legibilidad', 'medio', 'bajo', 'Usa márgenes de 1,8–2,5 cm.', 'media', 'métricas de píxeles'); A('Márgenes', 'problema', `${lo}–${hi} cm.`); }
+      else if (hi > 4) { P(3, `Márgenes amplios (~${hi} cm)`, 'pág. 1', 'estético', 'bajo', 'ninguno', 'Reduce el margen para aprovechar el espacio.', 'baja', 'métricas de píxeles'); A('Márgenes', 'mejorable', `${lo}–${hi} cm.`); }
+      else { strengths.push(`Márgenes adecuados (~${lo}–${hi} cm).`); A('Márgenes', 'bien', `${lo}–${hi} cm.`); }
+    } else A('Márgenes', 'no evaluable', 'No se pudieron medir.');
+    const ink = m0.coberturaTintaPct;
+    if (ink != null) {
+      if (ink > 24) { P(8, `Densidad alta de contenido (${ink} % de la página con tinta)`, 'pág. 1', 'legibilidad', 'alto', 'bajo', 'Aumenta el espacio entre secciones y reduce texto o bloques de color.', 'media', 'métricas de píxeles'); A('Densidad de información', 'problema', `${ink} % de tinta.`); }
+      else if (ink < 3) { P(4, 'Página con muy poco contenido', 'pág. 1', 'estético', 'bajo', 'ninguno', 'Revisa la extensión o el tamaño de la fuente.', 'baja', 'métricas de píxeles'); A('Densidad de información', 'mejorable', `${ink} % de tinta.`); }
+      else A('Densidad de información', 'bien', `${ink} % de tinta.`);
+    }
+    const color = m0.pixelesDeColorPct, dark = m0.zonasOscurasPct;
+    if (color > 8 || dark > 10) { P(6, `Uso intenso de color o bloques oscuros (${color} % color, ${dark} % zonas oscuras)`, 'pág. 1', 'legibilidad', 'medio', 'medio', 'Usa texto oscuro sobre fondo blanco; el color, solo en títulos.', 'media', 'métricas de píxeles'); A('Uso de colores', 'mejorable', `Colores: ${(m0.coloresDominantes || []).join(', ') || '—'}.`); A('Contraste', dark > 10 ? 'mejorable' : 'bien', dark > 10 ? 'Hay zonas oscuras amplias (posible texto claro sobre fondo oscuro).' : 'Texto oscuro sobre fondo claro.'); }
+    else if (color != null) { strengths.push('Uso moderado del color.'); A('Uso de colores', 'bien', `${color} % de píxeles de color.`); A('Contraste', 'bien', 'Predomina texto oscuro sobre fondo claro.'); }
+    const fs = facts.tamanoFuentePrincipalPt;
+    if (fs) { if (fs < 9.5) { P(8, `Fuente principal pequeña (~${fs} pt)`, 'documento', 'legibilidad', 'alto', 'bajo', 'Usa 10–12 pt para el cuerpo.', 'alta', 'estructura del archivo'); A('Tamaño y consistencia de fuentes', 'problema', `~${fs} pt.`); } else if (fs > 13) { P(3, `Fuente principal grande (~${fs} pt)`, 'documento', 'estético', 'bajo', 'ninguno', 'Usa 10–12 pt para el cuerpo.', 'baja', 'estructura del archivo'); A('Tamaño y consistencia de fuentes', 'mejorable', `~${fs} pt.`); } else { strengths.push(`Tamaño de fuente legible (~${fs} pt).`); A('Tamaño y consistencia de fuentes', facts.tamanosDeFuenteDistintos > 6 ? 'mejorable' : 'bien', `~${fs} pt; ${facts.tamanosDeFuenteDistintos || '?'} tamaños distintos.`); } }
+    if (facts.tamanosDeFuenteDistintos > 6) P(3, `${facts.tamanosDeFuenteDistintos} tamaños de fuente distintos`, 'documento', 'estético', 'bajo', 'ninguno', 'Limita a 3–4 tamaños (nombre, títulos, cuerpo).', 'baja', 'estructura del archivo');
+    if (totalPages > 2) { P(6, `Documento de ${totalPages} páginas`, 'documento', 'legibilidad', 'medio', 'bajo', 'Procura 1–2 páginas; prioriza lo relevante para el cargo.', 'media', 'estructura del archivo'); A('Extensión del documento', 'mejorable', `${totalPages} páginas.`); }
+    else A('Extensión del documento', 'bien', `${totalPages} página(s).`);
+    const atsProblems = problems.filter((p) => p.category === 'ats').length;
+    A('Compatibilidad con sistemas ATS', atsProblems ? 'problema' : 'bien', atsProblems ? `${atsProblems} problema(s) que pueden dificultar la lectura automatizada.` : 'No se detectaron columnas, tablas ni cuadros de texto.');
+    ['Jerarquía visual', 'Alineación', 'Espaciado', 'Consistencia de diseño', 'Distribución de la información', 'Organización de secciones', 'Legibilidad', 'Elementos decorativos'].forEach((a) => notEvaluable.push({ aspect: a, reason: 'Requiere juicio visual humano; el análisis automático por reglas solo mide márgenes, color, densidad, columnas y estructura.' }));
+    if (totalPages > pages) notEvaluable.push({ aspect: `Páginas ${pages + 1} a ${totalPages}`, reason: 'No se renderizaron.' });
+    score = Math.max(0, Math.min(100, score));
+    return { score, summary: `Puntaje ${score}/100 calculado por reglas sobre ${pages} página(s) renderizada(s) del documento ${label}: ${problems.length ? problems.length + ' problema(s) detectado(s), ' + atsProblems + ' de ellos afectan la lectura ATS' : 'sin problemas detectados'}. Los aspectos que requieren juicio visual se listan como «no evaluable».`, strengths, problems, aspects, notEvaluable };
+  }
+
+  const ACTIONS = { parseJob, compare, optimize, visual };
+  return { run: async (action, payload) => { if (!ACTIONS[action]) throw new Error('Acción no válida'); return ACTIONS[action](payload); }, parseJob, compare, optimize, visual, _: { stem, keyTerms, category, yearsIn } };
+});
+
+</script>
+<script>
 /* ===== app.js ===== */
-/* CVMatch · interfaz, Firebase y flujo de trabajo. La IA se consume SOLO a través del backend (js/config.js → backendUrl). */
+/* CVMatch · interfaz, Firebase y flujo de trabajo. El análisis lo hace el motor local (js/local.js), sin IA. */
 (function () {
   'use strict';
   const C = window.CVCore;
@@ -755,7 +1218,7 @@ window.CVMATCH_CONFIG = {
   const toast = (m, k = '') => { const d = document.createElement('div'); d.className = k; d.textContent = m; const T = $('#toast'); T.append(d); while (T.children.length > 3) T.firstChild.remove(); setTimeout(() => d.remove(), k === 'e' ? 9000 : 5000); };
   const ST = { cumple: ['Cumple', 'b-ok'], parcial: ['Cumple parcialmente', 'b-parcial'], no_evidencia: ['No se evidencia', 'b-no'], no_aplica: ['No aplica', 'b-na'] };
   const CATS = ['formación', 'experiencia general', 'experiencia específica', 'conocimiento técnico', 'herramienta', 'certificación/licencia', 'competencia profesional', 'competencia comportamental', 'idioma', 'legal/elegibilidad'];
-  const CONSENT = 'Acepto que el texto de mi hoja de vida y de las vacantes —y las imágenes de sus páginas cuando use el análisis visual— se envíen al backend de CVMatch y al proveedor de inteligencia artificial configurado para generar el análisis, y que los resultados y una copia de mi archivo original se guarden en mi cuenta de Firebase hasta que yo los elimine. Puedo borrar todos mis datos en cualquier momento.';
+  const CONSENT = 'Acepto que el texto de mi hoja de vida y de las vacantes, los resultados y una copia de mi archivo original se guarden en mi cuenta de Firebase hasta que yo los elimine. El análisis se hace en mi navegador: no se envía a servicios de inteligencia artificial ni a terceros. Puedo borrar todos mis datos en cualquier momento.';
   const fmtD = (t) => (t?.toDate ? t.toDate().toLocaleDateString('es-CO') : 'ahora');
   const busy = (b, on, t) => { if (!b) return; b.disabled = on; if (on) { b._t = b.innerHTML; b.innerHTML = '<span class="spin" aria-hidden="true"></span>' + (t || 'Procesando…'); } else if (b._t) b.innerHTML = b._t; };
   const exp = () => window.CVExport.create({ docx: window.docx, jsPDF: window.jspdf && window.jspdf.jsPDF });
@@ -780,7 +1243,6 @@ window.CVMATCH_CONFIG = {
   const cfgProblems = [];
   if (missing.length) cfgProblems.push(`No se cargaron estas bibliotecas: ${missing.join(', ')}. Revisa tu conexión o si un bloqueador impide los CDN; las funciones que dependen de ellas no estarán disponibles.`);
   if (!CFG.firebase?.projectId) cfgProblems.push('Firebase no está configurado (js/config.js).');
-  if (!CFG.backendUrl) cfgProblems.push('El backend de IA no está configurado: falta «backendUrl» en js/config.js. Podrás iniciar sesión y consultar el historial, pero no ejecutar análisis (no se generan resultados simulados).');
   if (cfgProblems.length) { $('#cfgWarn').innerHTML = cfgProblems.map(esc).join('<br>'); $('#cfgWarn').classList.remove('hide'); }
   if (window.pdfjsLib) window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
@@ -840,39 +1302,25 @@ window.CVMATCH_CONFIG = {
   function setConn(ok) { $('#dot').classList.toggle('ok', ok); $('#conn').textContent = ok ? 'Firebase conectado' : 'Problema de conexión'; }
   addEventListener('offline', () => setConn(false));
 
-  /** Consentimiento v2: la versión anterior decía que no se usaba IA, así que se vuelve a pedir antes de enviar datos. */
+  /** Consentimiento: se pide de nuevo porque ahora también se guarda una copia del archivo original en tu cuenta. */
   async function ensureConsent() {
     if (S.profile?.policyVersion === POLICY && S.profile?.consent) return;
     const prof = (await db.collection('users').doc(S.user.uid).get()).data();
     S.profile = prof || null;
     if (prof?.policyVersion === POLICY && prof?.consent) return;
-    const ok = await dialog(`<h3>Actualización del tratamiento de datos</h3><p>CVMatch ahora usa un servicio de inteligencia artificial para interpretar vacantes, evaluar y optimizar tu hoja de vida.</p><p>${esc(CONSENT)}</p>`, { yes: 'Acepto', no: 'No acepto' });
-    if (!ok) throw new Error('Sin tu autorización no se puede enviar información al servicio de IA.');
+    const ok = await dialog(`<h3>Actualización del tratamiento de datos</h3><p>CVMatch ahora guarda también una copia de tu archivo original en tu cuenta, para que puedas descargarlo desde cualquier dispositivo.</p><p>${esc(CONSENT)}</p>`, { yes: 'Acepto', no: 'No acepto' });
+    if (!ok) throw new Error('Sin tu autorización no se pueden guardar los análisis.');
     await db.collection('users').doc(S.user.uid).set({ email: S.user.email, consent: true, policyVersion: POLICY, consentAt: ts() }, { merge: true });
     S.profile = { ...(S.profile || {}), consent: true, policyVersion: POLICY };
   }
 
-  /* ===================== CLIENTE DEL BACKEND DE IA ===================== */
-  async function checkBackend() {
-    if (!CFG.backendUrl) { $('#aiState').textContent = 'IA: backend no configurado'; return; }
-    try { const r = await fetch(CFG.backendUrl.replace(/\/$/, '') + '/health'); const j = await r.json(); $('#aiState').textContent = j.ok ? `IA: conectada (${j.provider})` : 'IA: sin respuesta'; }
-    catch { $('#aiState').textContent = 'IA: no se pudo contactar el backend'; }
-  }
+  /* ===================== MOTOR DE ANÁLISIS LOCAL (sin IA, sin backend) ===================== */
+  function checkBackend() { $('#aiState').textContent = 'Motor: análisis local (sin IA)'; }
   async function ai(action, payload) {
-    if (!CFG.backendUrl) throw new Error('El backend de IA no está configurado (falta backendUrl en js/config.js). No se generan resultados simulados.');
+    if (!window.CVLocal) throw new Error('No se cargó el motor de análisis. Recarga la página.');
     await ensureConsent();
-    const token = await auth.currentUser.getIdToken();
-    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 240000);
-    let res;
-    try {
-      res = await fetch(CFG.backendUrl.replace(/\/$/, '') + '/v1/' + action, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: JSON.stringify(payload), signal: ctl.signal });
-    } catch (e) {
-      throw new Error(e.name === 'AbortError' ? 'El análisis tardó demasiado (más de 4 minutos). Intenta de nuevo.' : 'No fue posible conectar con el backend de IA. Revisa tu conexión, la URL configurada y que el dominio esté en ALLOWED_ORIGINS.');
-    } finally { clearTimeout(t); }
-    let body = {};
-    try { body = await res.json(); } catch { /* respuesta no JSON */ }
-    if (!res.ok || !body.ok) throw new Error(body.error || `El backend respondió con un error (${res.status}).`);
-    return body.result;
+    await new Promise((r) => setTimeout(r, 30)); // deja que la interfaz muestre el indicador de proceso
+    return window.CVLocal.run(action, payload);
   }
 
   /* ===================== NAVEGACIÓN ===================== */
@@ -991,7 +1439,7 @@ window.CVMATCH_CONFIG = {
   }
   async function extractReqs(btn) {
     const t = $('#jText').value.trim(); if (t.length < 40) return toast('Pega la descripción completa de la vacante.', 'e');
-    busy(btn, true, 'Interpretando con IA…');
+    busy(btn, true, 'Interpretando…');
     try {
       const r = await ai('parseJob', { jobText: t, title: $('#jTitle').value, company: $('#jCo').value });
       S.cur.job = r; S.cur.jobText = t; S.cur.reqs = r.requirements.map((x) => ({ ...x }));
@@ -1028,7 +1476,7 @@ window.CVMATCH_CONFIG = {
         <details class="card"><summary><b>Beneficios (${j.benefits.length})</b></summary>${list(j.benefits)}</details>
         <details class="card"><summary><b>Información corporativa (${j.corporate.length})</b></summary>${list(j.corporate)}</details>
       </div>
-      <p><button class="btn" id="btnAnalyze" data-act="analyze">5. Analizar compatibilidad con IA</button> <span id="prog" role="status" aria-live="polite" class="small"></span></p></div>`;
+      <p><button class="btn" id="btnAnalyze" data-act="analyze">5. Analizar compatibilidad</button> <span id="prog" role="status" aria-live="polite" class="small"></span></p></div>`;
   }
   document.addEventListener('change', (e) => {
     const el = e.target;
@@ -1045,7 +1493,7 @@ window.CVMATCH_CONFIG = {
     const ids = new Set(); reqs.forEach((r, i) => { if (!r.id || ids.has(r.id)) r.id = 'r' + (i + 1) + 'm'; ids.add(r.id); });
     busy(btn, true, 'Analizando…'); const P = (m) => { const p = $('#prog'); if (p) p.textContent = m; };
     try {
-      P('La IA está comparando cada requisito con tu hoja de vida (puede tardar 1–2 minutos)…');
+      P('Comparando cada requisito con tu hoja de vida…');
       const evalReqs = reqs.filter((r) => r.type !== 'na');
       const cmp = await ai('compare', { resumeText: text, requirements: evalReqs, job: { title: $('#jTitle').value, roleLevel: S.cur.job.roleLevel, sector: S.cur.job.sector } });
       const secs = C.detectSections(text);
@@ -1069,7 +1517,7 @@ window.CVMATCH_CONFIG = {
         candidate: C.numberLines(text).lines[0]?.slice(0, 80) || '',
         job: { roleLevel: S.cur.job.roleLevel, sector: S.cur.job.sector, responsibilities: S.cur.job.responsibilities, conditions: S.cur.job.conditions, benefits: S.cur.job.benefits, corporate: S.cur.job.corporate, ambiguities: S.cur.job.ambiguities },
         reqs, items, metrics, score: metrics.global, strengths: cmp.strengths, gaps: cmp.gaps, keywords: cmp.keywords, summary: cmp.summary,
-        facts: S.cur.facts || null, method: 'ia-v2', createdAt: ts(),
+        facts: S.cur.facts || null, method: 'local-v2', createdAt: ts(),
       });
       Object.assign(S.cur, { resumeId: rid, name, file: null }); S.sel = aid;
       toast('Análisis completado y guardado.', 's'); P('');
@@ -1092,7 +1540,7 @@ window.CVMATCH_CONFIG = {
   /* ===================== ETAPA 5: RESULTADOS Y DIAGNÓSTICO ===================== */
   function renderRes() {
     const a = cur(); if (!a) { $('#resBody').innerHTML = '<p>Realiza o abre un análisis para ver resultados.</p>'; return; }
-    if (a.method !== 'ia-v2') { $('#resBody').innerHTML = `<div class="warn">Este análisis se hizo con la versión anterior (coincidencia de palabras, sin IA). Sus resultados no son comparables. Usa «Otra vacante» en el Historial para repetirlo con IA.</div>`; return; }
+    if (!/-v2$/.test(a.method || '')) { $('#resBody').innerHTML = `<div class="warn">Este análisis se hizo con la versión anterior del motor. Sus resultados no son comparables. Usa «Otra vacante» en el Historial para repetirlo.</div>`; return; }
     const m = a.metrics, byId = new Map(a.items.map((i) => [i.id, i])), k = a.keywords || {};
     const chips = (arr, c) => (arr || []).map((x) => `<span class="${c}">${esc(typeof x === 'string' ? x : `${x.job} ≈ ${x.cv}`)}</span>`).join('') || '<small>—</small>';
     const yrs = C.yearsOf(a.resumeText), withYears = a.reqs.filter((r) => r.years);
@@ -1140,9 +1588,9 @@ window.CVMATCH_CONFIG = {
   }
   function renderOpt() {
     const a = cur(); if (!a) { $('#optBody').innerHTML = '<p>Abre un análisis primero.</p>'; return; }
-    if (a.method !== 'ia-v2') { $('#optBody').innerHTML = '<div class="warn">Este análisis es de la versión anterior; repítelo con IA para optimizar.</div>'; return; }
+    if (!/-v2$/.test(a.method || '')) { $('#optBody').innerHTML = '<div class="warn">Este análisis es de la versión anterior; repítelo para optimizar.</div>'; return; }
     if (!a.optimization) {
-      $('#optBody').innerHTML = `<div class="card"><p>La IA revisará todos los apartados de tu hoja de vida frente a <b>${esc(a.jobTitle)}</b> y propondrá una versión completa con cada cambio justificado.</p>
+      $('#optBody').innerHTML = `<div class="card"><p>CVMatch revisará todos los apartados de tu hoja de vida frente a <b>${esc(a.jobTitle)}</b> y propondrá una versión completa con cada cambio justificado.</p>
       <div class="note">Nunca se inventan empleos, títulos, fechas, cifras ni habilidades. Lo que requiera un dato que no está en tu HV aparece como «[COMPLETAR: …]» y debes confirmarlo o editarlo antes de exportar. Tu archivo original no se modifica.</div>
       <button class="btn" data-act="genOpt">Generar propuesta de optimización integral</button></div>`;
       return;
@@ -1156,7 +1604,7 @@ window.CVMATCH_CONFIG = {
     const doc = composed(a), cov = C.coverage(a.resumeText, doc), markers = C.pendingMarkers(doc);
     const approvedStale = a.optDoc && a.optHash !== C.hashText(C.docToText(doc));
     const card = (c) => { const d = D[c.id] || {}; const s = st(c); const editing = S.editing === c.id; const req = c.requirementIds.map((id) => a.reqs.find((r) => r.id === id)?.text).filter(Boolean);
-      return `<div class="card" id="ch-${esc(c.id)}"><div class="row" style="justify-content:space-between"><div><b>${esc(c.section)}</b> · <span class="badge b-info">${esc(c.type)}</span> ${s === 'ok' ? '<span class="badge b-ok">Aceptado</span>' : s === 'no' ? '<span class="badge b-no">Rechazado</span>' : '<span class="badge b-na">Pendiente</span>'} ${c.applied === false ? '<span class="badge b-parcial" title="La IA no lo ubicó en el documento">Solo recomendación</span>' : ''}</div></div>
+      return `<div class="card" id="ch-${esc(c.id)}"><div class="row" style="justify-content:space-between"><div><b>${esc(c.section)}</b> · <span class="badge b-info">${esc(c.type)}</span> ${s === 'ok' ? '<span class="badge b-ok">Aceptado</span>' : s === 'no' ? '<span class="badge b-no">Rechazado</span>' : '<span class="badge b-na">Pendiente</span>'} ${c.applied === false ? '<span class="badge b-parcial" title="No se ubicó en el documento">Solo recomendación</span>' : ''}</div></div>
         <div class="diff" style="margin-top:8px"><div class="o"><b>Original</b>\n${esc(c.original) || '(adición: no existía)'}</div><div class="p"><b>Propuesto${d.text != null ? ' (editado por ti)' : ''}</b>\n${editing ? `<textarea id="edit-${esc(c.id)}" aria-label="Editar texto propuesto" style="min-height:90px">${esc(d.text ?? c.proposed)}</textarea>` : (esc(d.text ?? c.proposed).replace(/\[COMPLETAR[^\]]*\]/gi, (m) => `<mark class="pending">${m}</mark>`) || '(eliminación)')}</div></div>
         <p class="small"><b>Motivo:</b> ${esc(c.reason)}${c.justification ? ` · <b>Justificación:</b> ${esc(c.justification)}` : ''}${req.length ? `<br><b>Responde a:</b> ${req.map(esc).join('; ')}` : ''}</p>
         ${c.needsConfirmation ? `<div class="warn"><b>Requiere tu confirmación.</b> ${esc(c.pendingInfo || 'Incluye información que no está demostrada en tu HV.')}<br><label style="font-weight:400"><input type="checkbox" data-act="confirmS" data-id="${esc(c.id)}" ${d.confirmed ? 'checked' : ''}> Confirmo que esta información es verdadera y puedo demostrarla (si hay «[COMPLETAR]», edítalo con el dato real).</label></div>` : ''}
@@ -1185,7 +1633,7 @@ window.CVMATCH_CONFIG = {
   async function genOpt(btn) {
     const a = cur();
     if (a.optimization && !(await dialog('<p>Se generará una propuesta nueva y se perderán tus decisiones actuales sobre los cambios. La versión aprobada (si existe) se conserva hasta que apruebes otra. ¿Continuar?</p>', { yes: 'Regenerar' }))) return;
-    busy(btn, true, 'La IA está revisando toda la HV (1–3 min)…');
+    busy(btn, true, 'Revisando toda la HV…');
     try {
       const r = await ai('optimize', { resumeText: a.resumeText, job: { title: a.jobTitle, company: a.company, requirements: a.reqs.filter((x) => x.type !== 'na'), responsibilities: a.job?.responsibilities || [] }, analysis: a.items.map((i) => ({ id: i.id, status: i.status, missing: i.missing })) });
       await col('analyses').doc(a.id).update({ optimization: { result: r, decisions: {}, createdAt: ts() } });
@@ -1251,7 +1699,7 @@ window.CVMATCH_CONFIG = {
     catch (e) { toast('No se pudo generar el PDF: ' + e.message, 'e'); } finally { busy(btn, false); }
   }
   async function dlAts(btn, d) {
-    const a = findA(d.id); if (a?.method !== 'ia-v2') return toast('Este análisis no tiene informe disponible.', 'e');
+    const a = findA(d.id); if (!/-v2$/.test(a?.method || '')) return toast('Este análisis no tiene informe disponible.', 'e');
     busy(btn, true, 'Generando…');
     try { const blob = exp().atsReport({ ...a, dateLabel: fmtD(a.createdAt) }, a.metrics); await verifyPdf(blob, 'Informe'); dl(blob, `Informe_ATS_${(a.jobTitle || 'vacante').replace(/\W+/g, '_')}.pdf`); toast('Informe ATS generado.', 's'); }
     catch (e) { toast('No se pudo generar el informe: ' + e.message, 'e'); } finally { busy(btn, false); }
@@ -1280,7 +1728,7 @@ window.CVMATCH_CONFIG = {
         rendered = await CVRender.renderPdf(await exp().buildPdf(a.optDoc).arrayBuffer());
       }
       S.thumbs[a.id + (which === 'original' ? 'original' : 'optimized')] = rendered.pages.map((p) => 'data:image/jpeg;base64,' + p.b64);
-      busy(btn, false); busy(btn, true, 'La IA está evaluando las páginas…');
+      busy(btn, false); busy(btn, true, 'Evaluando las páginas…');
       const facts = which === 'original' ? a.facts : { formato: 'PDF generado por CVMatch', columnas: 1, tablas: 0, fuente: 'Helvetica' };
       const v = await ai('visual', { images: rendered.pages.map((p) => p.b64), facts, metrics: rendered.pages.map((p) => p.metrics), label: which === 'original' ? 'original' : 'optimizada', renderMethod: rendered.method, totalPages: rendered.totalPages });
       await col('analyses').doc(a.id).update({ ['visual.' + (which === 'original' ? 'original' : 'optimized')]: { ...v, renderMethod: rendered.method, pages: rendered.pages.length, totalPages: rendered.totalPages, metrics: rendered.pages.map((p) => p.metrics), at: Date.now() } });
@@ -1292,7 +1740,7 @@ window.CVMATCH_CONFIG = {
     const imp = (x) => ({ alto: 'b-no', medio: 'b-parcial', bajo: 'b-info', ninguno: 'b-na' }[x] || 'b-na');
     const prio = { alta: 0, media: 1, baja: 2 };
     const btn = `<button class="btn ${v ? 'sec' : ''}" data-act="runVis" data-v="${key === 'optimized' ? 'optimizada' : 'original'}">${v ? 'Repetir' : 'Analizar'} ${key === 'optimized' ? 'versión optimizada' : 'documento original'}</button>`;
-    if (!v) return `<div class="card"><h3>${title}</h3><p class="small">${key === 'optimized' ? (a.optDoc ? 'Se generará el PDF de la versión aprobada, se renderizará y se evaluará.' : 'Disponible cuando apruebes la versión optimizada.') : 'Se renderizan hasta 3 páginas del archivo original y la IA las examina junto con su estructura y métricas de píxeles.'}</p>${key === 'optimized' && !a.optDoc ? '' : btn}</div>`;
+    if (!v) return `<div class="card"><h3>${title}</h3><p class="small">${key === 'optimized' ? (a.optDoc ? 'Se generará el PDF de la versión aprobada, se renderizará y se evaluará.' : 'Disponible cuando apruebes la versión optimizada.') : 'Se renderizan hasta 3 páginas del archivo original y se evalúan su estructura y sus métricas de píxeles.'}</p>${key === 'optimized' && !a.optDoc ? '' : btn}</div>`;
     return `<div class="card"><h3>${title}: <span style="color:${C.color(v.score)}">${v.score}/100</span></h3>
       <p class="small"><b>Inspección:</b> ${esc(v.renderMethod)} · ${v.pages} de ${v.totalPages} página(s) examinadas${v.totalPages > v.pages ? ' (las demás no se inspeccionaron visualmente)' : ''}.</p>
       ${th ? `<div class="thumbs">${th.map((s, i) => `<img src="${s}" alt="Página ${i + 1} renderizada">`).join('')}</div>` : ''}
@@ -1306,7 +1754,7 @@ window.CVMATCH_CONFIG = {
   }
   function renderVis() {
     const a = cur(); if (!a) { $('#visBody').innerHTML = '<p>Abre un análisis primero.</p>'; return; }
-    $('#visBody').innerHTML = `<p class="note">Se analiza la presentación real: las páginas se renderizan en tu navegador, se miden márgenes, color, densidad y columnas sobre los píxeles, y la IA examina las imágenes. Los problemas se clasifican en <b>ATS</b> (afectan la lectura automatizada), <b>legibilidad</b> y <b>estético</b>.</p>
+    $('#visBody').innerHTML = `<p class="note">Se analiza la presentación real: las páginas se renderizan en tu navegador, se miden márgenes, color, densidad y columnas sobre los píxeles y se revisa la estructura del archivo. Lo que requiere juicio visual humano se indica como «no evaluable». Los problemas se clasifican en <b>ATS</b> (afectan la lectura automatizada), <b>legibilidad</b> y <b>estético</b>.</p>
       ${a.facts ? `<details class="card"><summary><b>Estructura detectada en el archivo original</b></summary><ul>${Object.entries(a.facts).map(([k, v]) => `<li>${esc(k)}: <b>${esc(Array.isArray(v) ? v.join(', ') || '—' : v ?? '—')}</b></li>`).join('')}</ul></details>` : ''}
       <div class="grid2">${visBlock(a, 'original', 'Documento original')}${visBlock(a, 'optimized', 'Versión optimizada')}</div>
       ${a.visual ? `<p><button class="btn sec" data-act="dlVis" data-id="${a.id}">Descargar informe visual (PDF)</button></p>` : ''}`;
@@ -1318,9 +1766,9 @@ window.CVMATCH_CONFIG = {
     const q = nz($('#q').value || ''), lv = $('#fLv').value, d = $('#fDt').value;
     const from = d ? new Date(d + 'T00:00:00') : null;
     const L = S.analyses.filter((a) => (!q || nz((a.jobTitle || '') + ' ' + (a.company || '')).includes(q)) && (!lv || lvl(a.score) === lv) && (!from || (a.createdAt?.toDate && a.createdAt.toDate() >= from)));
-    $('#histBody').innerHTML = L.map((a) => `<div class="card"><b>${esc(a.jobTitle || 'Sin cargo')}</b> · ${esc(a.company)}<br><small>Candidato: ${esc(a.candidate || '—')}<br>${fmtD(a.createdAt)} · Original: ${esc(a.resumeName)}<br>Optimizada: ${esc(a.optName || 'no aprobada')}${a.method !== 'ia-v2' ? '<br><b>Versión anterior (sin IA)</b>' : ''}</small>
+    $('#histBody').innerHTML = L.map((a) => `<div class="card"><b>${esc(a.jobTitle || 'Sin cargo')}</b> · ${esc(a.company)}<br><small>Candidato: ${esc(a.candidate || '—')}<br>${fmtD(a.createdAt)} · Original: ${esc(a.resumeName)}<br>Optimizada: ${esc(a.optName || 'no aprobada')}${!/-v2$/.test(a.method || '') ? '<br><b>Versión anterior</b>' : ''}</small>
       <p>${a.score == null ? '<span class="badge b-na">Sin puntaje</span>' : `<span class="badge" style="background:${C.color(a.score)}">${a.score}% · ${C.level(a.score)}</span>`}</p>
-      <div class="row" style="gap:6px"><button class="btn sm" data-act="open" data-id="${a.id}">Ver</button><button class="btn sm sec" data-act="dlO" data-id="${a.id}">Original</button>${a.optDoc ? `<button class="btn sm sec" data-act="dlDocx" data-id="${a.id}">DOCX</button><button class="btn sm sec" data-act="dlPdf" data-id="${a.id}">PDF</button>` : ''}${a.method === 'ia-v2' ? `<button class="btn sm sec" data-act="dlAts" data-id="${a.id}">Informe ATS</button>` : ''}<button class="btn sm sec" data-act="reuse" data-id="${a.id}">Otra vacante</button><button class="btn sm sec" data-act="cmp" data-id="${a.id}">Comparar</button><button class="btn sm red" data-act="del" data-id="${a.id}">Eliminar</button></div></div>`).join('') || '<p>No hay análisis que coincidan.</p>';
+      <div class="row" style="gap:6px"><button class="btn sm" data-act="open" data-id="${a.id}">Ver</button><button class="btn sm sec" data-act="dlO" data-id="${a.id}">Original</button>${a.optDoc ? `<button class="btn sm sec" data-act="dlDocx" data-id="${a.id}">DOCX</button><button class="btn sm sec" data-act="dlPdf" data-id="${a.id}">PDF</button>` : ''}${/-v2$/.test(a.method || '') ? `<button class="btn sm sec" data-act="dlAts" data-id="${a.id}">Informe ATS</button>` : ''}<button class="btn sm sec" data-act="reuse" data-id="${a.id}">Otra vacante</button><button class="btn sm sec" data-act="cmp" data-id="${a.id}">Comparar</button><button class="btn sm red" data-act="del" data-id="${a.id}">Eliminar</button></div></div>`).join('') || '<p>No hay análisis que coincidan.</p>';
   }
   ['q', 'fLv', 'fDt'].forEach((i) => $('#' + i).addEventListener('input', renderHist));
   async function delAnalysis(id) {
