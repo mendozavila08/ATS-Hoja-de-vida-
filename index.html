@@ -6,66 +6,79 @@
 <title>CVMatch · Análisis ATS de hojas de vida</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<!--
-  CONFIGURACIÓN (pasos completos al final del archivo, en el comentario "INSTRUCCIONES"):
-  1) Pega tu firebaseConfig  2) Publica firestore.rules (no hay IA ni backend)
--->
+<!-- Configuración: busca «backendUrl» más abajo (bloque config.js) y pega la URL de tu backend. -->
 <style>
-:root{--navy:#12294d;--navy2:#1d3f73;--bg:#f4f6fa;--card:#fff;--line:#dde3ee;--tx:#1b2433;--mut:#5b6678;--ok:#1f8a4c;--blue:#2563b0;--warn:#d9731a;--bad:#c62f3a}
+:root{--navy:#12294d;--navy2:#1d3f73;--bg:#f4f6fa;--card:#fff;--line:#dde3ee;--tx:#1b2433;--mut:#5b6678;--ok:#1f8a4c;--blue:#2563b0;--warn:#b35f12;--bad:#c62f3a}
 *{box-sizing:border-box}body{margin:0;font-family:'IBM Plex Sans',system-ui,sans-serif;background:var(--bg);color:var(--tx);line-height:1.5}
 button,input,select,textarea{font:inherit}
 .app{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
-nav.side{background:var(--navy);color:#fff;padding:18px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
+nav.side{background:var(--navy);color:#fff;padding:18px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh;overflow:auto}
 nav.side h1{font-size:19px;margin:0 8px 14px}
 nav.side button.tab{background:none;border:0;color:#cfd9ee;text-align:left;padding:10px 12px;border-radius:8px;cursor:pointer}
 nav.side button.tab:hover,nav.side button.tab.on{background:var(--navy2);color:#fff}
+nav.side small{color:#9fb0cf;padding:0 12px}
 .sp{flex:1}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--bad);margin-right:6px}.dot.ok{background:#3ddc84}
-main{padding:24px;max-width:1150px;width:100%}
-h2{margin:0 0 14px;color:var(--navy)}h3{margin:0 0 8px;color:var(--navy);font-size:16px}
+main{padding:24px;max-width:1200px;width:100%}
+h2{margin:0 0 14px;color:var(--navy)}h3{margin:0 0 8px;color:var(--navy);font-size:16px}h4{margin:10px 0 4px;color:var(--navy2);font-size:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:0 1px 3px rgba(18,41,77,.06);margin-bottom:14px}
 .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
-.stat b{display:block;font-size:30px;color:var(--navy)}
+.grid2{display:grid;gap:14px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.grid2>*{min-width:0}
+.stat b{display:block;font-size:28px;color:var(--navy)}.stat small{color:var(--mut)}
 .btn{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:9px 16px;cursor:pointer;font-weight:500}
-.btn:hover{background:var(--navy2)}.btn.sec{background:#fff;color:var(--navy);border:1px solid var(--navy)}.btn.red{background:var(--bad)}.btn:disabled{opacity:.5;cursor:wait}
-.btn.sm{padding:4px 10px;font-size:13px}
+.btn:hover{background:var(--navy2)}.btn.sec{background:#fff;color:var(--navy);border:1px solid var(--navy)}.btn.red{background:var(--bad)}.btn.ok{background:var(--ok)}.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.sm{padding:4px 10px;font-size:13px}.link{background:none;border:0;color:var(--blue);text-decoration:underline;cursor:pointer;padding:0}
 label{display:block;font-weight:500;font-size:14px;margin:10px 0 4px}
 input,select,textarea{width:100%;padding:9px;border:1px solid #b9c3d6;border-radius:8px;background:#fff;color:var(--tx)}
+input[type=checkbox]{width:auto}
 textarea{min-height:140px;resize:vertical}
 :focus-visible{outline:3px solid #7aa7ee;outline-offset:2px}
 .drop{border:2px dashed #9fb0cf;border-radius:12px;padding:26px;text-align:center;background:#f9fbff;cursor:pointer}.drop.over{background:#e8f0ff}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1;min-width:160px}.row>.btn{flex:0 0 auto}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1;min-width:160px}.row>.btn,.row>.badge,.row>.link{flex:0 0 auto;min-width:0}
 .badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;color:#fff;white-space:nowrap}
-.b-ok{background:var(--ok)}.b-parcial{background:var(--warn)}.b-no{background:var(--bad)}.b-na{background:#7a8497}
+.b-ok{background:var(--ok)}.b-parcial{background:var(--warn)}.b-no{background:var(--bad)}.b-na{background:#6b7588}.b-info{background:var(--blue)}
 .alert{border-left:5px solid var(--bad);background:#fdecee;padding:10px 14px;border-radius:8px;margin-bottom:12px}
+.warn{border-left:5px solid var(--warn);background:#fdf3e7;padding:10px 14px;border-radius:8px;margin-bottom:12px}
 .note{border-left:5px solid var(--blue);background:#eaf2fd;padding:10px 14px;border-radius:8px;margin-bottom:12px;font-size:14px}
-.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{background:#eef2f9;color:var(--navy)}
-.bar{height:10px;border-radius:6px;background:#e5eaf3;overflow:hidden}.bar i{display:block;height:100%}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{background:#eef2f9;color:var(--navy);position:sticky;top:0}
+td select,td input{padding:5px;font-size:13px}
+.bar{display:block;margin-top:3px;height:10px;border-radius:6px;background:#e5eaf3;overflow:hidden}.bar i{display:block;height:100%}
 .chips span{display:inline-block;margin:2px;padding:2px 9px;border-radius:99px;font-size:13px;border:1px solid var(--line);background:#fff}
 .chips .f{border-color:var(--ok);color:var(--ok)}.chips .m{border-color:var(--bad);color:var(--bad)}.chips .w{border-color:var(--warn);color:var(--warn)}
-.diff{display:grid;grid-template-columns:1fr 1fr;gap:10px}.diff div{padding:8px;border-radius:8px;font-size:14px;white-space:pre-wrap}.o{background:#fdf0f0}.p{background:#eef8f1}
+.diff{display:grid;grid-template-columns:1fr 1fr;gap:10px}.diff>div{padding:8px;border-radius:8px;font-size:14px;white-space:pre-wrap}.o{background:#fdf0f0}.p{background:#eef8f1}
+.cmpv{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;max-height:70vh;overflow:auto}.cmpv div{padding:1px 6px;white-space:pre-wrap}.cmpv .del{background:#fde2e4}.cmpv .add{background:#dcf5e3}
+.q{font-style:italic;background:#f4f6fa;border-left:3px solid #9fb0cf;padding:2px 6px;display:block;margin:2px 0}
+.small{font-size:13px;color:var(--mut)}
 .hide{display:none!important}
-#toast{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:50}
+#toast{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:50;max-width:420px}
 #toast div{padding:10px 16px;border-radius:8px;color:#fff;background:var(--navy);box-shadow:0 4px 12px rgba(0,0,0,.2)}#toast .e{background:var(--bad)}#toast .s{background:var(--ok)}
-.auth{max-width:400px;margin:8vh auto;padding:0 16px}
-dialog{border:0;border-radius:12px;padding:20px;max-width:420px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
-.spin{display:inline-block;width:14px;height:14px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:s .8s linear infinite;vertical-align:-2px;margin-right:6px}@keyframes s{to{transform:rotate(360deg)}}
-@media(max-width:800px){.app{grid-template-columns:1fr}nav.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap}nav.side h1{width:100%}.sp{display:none}.diff{grid-template-columns:1fr}main{padding:14px}}
+.auth{max-width:440px;margin:8vh auto;padding:0 16px}
+dialog{border:0;border-radius:12px;padding:20px;max-width:640px;width:92vw;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(18,41,77,.45)}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:s .8s linear infinite;vertical-align:-2px;margin-right:6px}@keyframes s{to{transform:rotate(360deg)}}
+.doc{background:#fff;border:1px solid var(--line);padding:28px 34px;max-width:800px;margin:auto;font-size:14px}
+.doc h5{font-size:13px;letter-spacing:.04em;color:var(--navy);border-bottom:1px solid #9fb0cf;margin:16px 0 6px;padding-bottom:2px}
+.doc .e{font-weight:600;margin-top:8px}.doc .s{font-style:italic}.doc ul{margin:2px 0 2px 18px;padding:0}
+.pending{background:#fff3cd;outline:1px dashed var(--warn)}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap}.thumbs img{width:160px;border:1px solid var(--line);border-radius:4px}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}.steps span{font-size:12px;padding:3px 10px;border-radius:99px;background:#e5eaf3;color:var(--mut)}.steps span.on{background:var(--navy);color:#fff}
+@media(max-width:800px){.app{grid-template-columns:1fr}nav.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap}nav.side h1{width:100%}.sp{display:none}.diff,.grid2{grid-template-columns:1fr}main{padding:14px}.doc{padding:16px}}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
 </style>
 </head>
 <body>
 <div id="toast" aria-live="polite"></div>
-<div id="cfgWarn" class="note hide" style="margin:12px">Firebase no está configurado: pega tus credenciales en <code>firebaseConfig</code> (ver comentario «INSTRUCCIONES» al final del archivo).</div>
+<div id="cfgWarn" class="alert hide" style="margin:12px"></div>
 
 <!-- ============ AUTENTICACIÓN ============ -->
 <div id="authView" class="auth hide">
   <div class="card">
     <h2 id="authTitle">Iniciar sesión</h2>
-    <form id="authForm">
+    <form id="authForm" novalidate>
       <label for="em">Correo electrónico</label><input id="em" type="email" required autocomplete="email">
       <label for="pw">Contraseña (mínimo 8 caracteres)</label><input id="pw" type="password" minlength="8" required autocomplete="current-password">
-      <label id="consentRow" class="hide" style="font-weight:400"><input id="consent" type="checkbox" style="width:auto"> Acepto que el texto de mi hoja de vida y de las vacantes se guarde en mi cuenta de Google Firebase hasta que yo lo elimine. El análisis se hace en mi navegador: no se envía a servicios de IA ni a terceros. Puedo borrar todos mis datos en cualquier momento.</label>
-      <p><button class="btn" type="submit" id="authBtn">Entrar</button> <button class="btn sec" type="button" data-act="toggleAuth" id="authToggle">Crear cuenta</button></p>
+      <label id="consentRow" class="hide" style="font-weight:400"><input id="consent" type="checkbox"> <span id="consentText"></span></label>
+      <p class="row"><button class="btn" type="submit" id="authBtn">Entrar</button> <button class="btn sec" type="button" data-act="toggleAuth" id="authToggle">Crear cuenta</button></p>
+      <p><button class="link" type="button" data-act="resetPw">¿Olvidaste tu contraseña?</button></p>
     </form>
   </div>
 </div>
@@ -81,7 +94,9 @@ dialog{border:0;border-radius:12px;padding:20px;max-width:420px;box-shadow:0 10p
   <button class="tab" data-tab="vis">Presentación visual</button>
   <button class="tab" data-tab="hist">Historial</button>
   <div class="sp"></div>
-  <div><span class="dot" id="dot"></span><span id="conn">Sin conexión</span></div>
+  <div style="padding:0 12px"><span class="dot" id="dot"></span><span id="conn">Sin conexión</span></div>
+  <small id="aiState">IA: comprobando…</small>
+  <small id="userMail"></small>
   <button class="tab" data-act="wipe">Eliminar todos mis datos</button>
   <button class="tab" data-act="logout">Cerrar sesión</button>
 </nav>
@@ -96,46 +111,43 @@ dialog{border:0;border-radius:12px;padding:20px;max-width:420px;box-shadow:0 10p
 
 <section id="t-nuevo" class="hide">
   <h2>Nuevo análisis</h2>
+  <div class="steps" id="steps"></div>
   <div class="card">
-    <h3>A. Cargar hoja de vida</h3>
+    <h3>1. Hoja de vida</h3>
     <div class="drop" id="drop" tabindex="0" role="button" aria-label="Cargar hoja de vida: arrastra un archivo o pulsa Enter">
-      Arrastra aquí tu hoja de vida (PDF o DOCX, máx. 5 MB)<br><button class="btn" type="button" data-act="pickCV" style="margin-top:8px">Cargar hoja de vida</button>
+      Arrastra aquí tu hoja de vida (PDF con texto o DOCX, máx. 5 MB)<br><button class="btn" type="button" data-act="pickCV" style="margin-top:8px">Cargar hoja de vida</button>
     </div>
-    <input type="file" id="fileCV" accept=".pdf,.docx" class="hide">
-    <div id="cvInfo" class="note hide"></div>
+    <input type="file" id="fileCV" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hide">
+    <div id="cvInfo" class="note hide" role="status"></div>
     <div id="cvPrev"></div>
     <label for="cvText">Texto extraído (revísalo y corrige errores de lectura antes de analizar)</label>
     <textarea id="cvText" placeholder="El texto de tu HV aparecerá aquí"></textarea>
   </div>
   <div class="card">
-    <h3>B. Información de la vacante</h3>
+    <h3>2. Oferta laboral</h3>
     <div class="row">
-      <div><label for="jTitle">Nombre del cargo</label><input id="jTitle"></div>
+      <div><label for="jTitle">Nombre del cargo</label><input id="jTitle" placeholder="Se completa al interpretar la vacante"></div>
       <div><label for="jCo">Empresa</label><input id="jCo"></div>
       <div><label for="jLoc">Ubicación</label><input id="jLoc"></div>
-      <div><label for="jMod">Modalidad de trabajo</label><select id="jMod"><option>Presencial</option><option>Híbrido</option><option>Remoto</option></select></div>
+      <div><label for="jMod">Modalidad de trabajo</label><select id="jMod"><option value="">No indicada</option><option>Presencial</option><option>Híbrido</option><option>Remoto</option></select></div>
     </div>
-    <label for="jText">Descripción de la vacante</label>
-    <textarea id="jText" style="min-height:200px"></textarea>
+    <label for="jText">Texto completo de la oferta</label>
+    <textarea id="jText" style="min-height:200px" placeholder="Pega aquí la convocatoria completa, incluidos requisitos, funciones y condiciones"></textarea>
     <input type="file" id="fileJob" accept=".pdf,.docx" class="hide">
-    <p class="row"><button class="btn sec" data-act="pickJob">Cargar descripción de vacante</button><button class="btn" id="btnReq" data-act="extractReqs">Identificar requisitos</button></p>
+    <p class="row"><button class="btn sec" data-act="pickJob">Cargar oferta (PDF/DOCX)</button><button class="btn" id="btnReq" data-act="extractReqs">3. Interpretar la vacante con IA</button></p>
   </div>
-  <div class="card hide" id="reqCard">
-    <h3>Requisitos detectados: revisa la clasificación</h3>
-    <div class="tw"><table><thead><tr><th>Requisito</th><th>Categoría</th><th>Clasificación</th></tr></thead><tbody id="reqBody"></tbody></table></div>
-    <p><button class="btn" id="btnAnalyze" data-act="analyze">Analizar compatibilidad</button> <span id="prog"></span></p>
-  </div>
+  <div id="jobCard" class="hide"></div>
 </section>
 
 <section id="t-res" class="hide"><h2>Resultados del análisis ATS</h2><div id="resBody"></div></section>
-<section id="t-opt" class="hide"><h2>Optimización y corrección</h2><div id="optBody"></div></section>
+<section id="t-opt" class="hide"><h2>Optimización de la hoja de vida</h2><div id="optBody"></div></section>
 <section id="t-vis" class="hide"><h2>Análisis de presentación visual</h2><div id="visBody"></div></section>
 
 <section id="t-hist" class="hide">
   <h2>Historial y documentos</h2>
   <div class="row card">
     <div><label for="q">Buscar por cargo o empresa</label><input id="q"></div>
-    <div><label for="fLv">Compatibilidad</label><select id="fLv"><option value="">Todas</option><option value="g">Alta (85–100)</option><option value="b">Favorable (70–84)</option><option value="o">Parcial (50–69)</option><option value="r">Baja (0–49)</option></select></div>
+    <div><label for="fLv">Coincidencia</label><select id="fLv"><option value="">Todas</option><option value="g">Alta (85–100)</option><option value="b">Favorable (70–84)</option><option value="o">Parcial (50–69)</option><option value="r">Baja (0–49)</option></select></div>
     <div><label for="fDt">Desde</label><input type="date" id="fDt"></div>
   </div>
   <div class="grid" id="histBody"></div>
@@ -144,398 +156,1214 @@ dialog{border:0;border-radius:12px;padding:20px;max-width:420px;box-shadow:0 10p
 </main>
 </div>
 
-<dialog id="dlg"><p id="dlgMsg"></p><div class="row" style="justify-content:flex-end"><button class="btn sec" id="dlgNo">Cancelar</button><button class="btn red" id="dlgYes">Eliminar</button></div></dialog>
+<dialog id="dlg" aria-labelledby="dlgMsg"><div id="dlgMsg"></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn sec" id="dlgNo">Cancelar</button><button class="btn red" id="dlgYes">Eliminar</button></div></dialog>
 
+<!-- Bibliotecas. Orden importante: docx-preview también usa el global «docx», por eso se carga primero y se renombra. -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/docx-preview@0.3.5/dist/docx-preview.min.js"></script>
+<script>window.docxPreview = window.docx; try { delete window.docx; } catch (e) { window.docx = undefined; }</script>
+<!-- Causa del error anterior «docx is not defined»: docx@8.5.0 no publica build/index.js (404). El archivo correcto es build/index.umd.js -->
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
-/* ===================== CONFIGURACIÓN ===================== */
-// >>> Reemplaza los valores vacíos con los de Firebase Console > Configuración del proyecto > Tus apps (Web).
-const firebaseConfig = {
-  apiKey: "AIzaSyBxpqXXHcnvJ9DEypifLneLs30dyeYfNL8",
-  authDomain: "hoja-de-vida-ats.firebaseapp.com",
-  projectId: "hoja-de-vida-ats",
-  storageBucket: "hoja-de-vida-ats.firebasestorage.app",
-  messagingSenderId: "923667948899",
-  appId: "1:923667948899:web:5c3b1b50f83cd7dd279f56"
+/* ===== config.js ===== */
+/* Configuración pública de CVMatch.
+   - firebase: valores de Firebase Console > Configuración del proyecto > Tus apps (Web).
+     Estos valores NO son secretos (Firebase los diseña para el navegador); la protección la dan las reglas de Firestore.
+   - backendUrl: URL del Worker de Cloudflare desplegado (sin barra final), p. ej. https://cvmatch-api.tu-usuario.workers.dev
+     La clave del proveedor de IA vive SOLO en el backend como secreto; nunca la pongas aquí. */
+window.CVMATCH_CONFIG = {
+  firebase: {
+    apiKey: 'AIzaSyBxpqXXHcnvJ9DEypifLneLs30dyeYfNL8',
+    authDomain: 'hoja-de-vida-ats.firebaseapp.com',
+    projectId: 'hoja-de-vida-ats',
+    storageBucket: 'hoja-de-vida-ats.firebasestorage.app',
+    messagingSenderId: '923667948899',
+    appId: '1:923667948899:web:5c3b1b50f83cd7dd279f56',
+  },
+  backendUrl: '', // <-- PENDIENTE: pega aquí la URL de tu Worker tras «npx wrangler deploy»
+  policyVersion: '2.0',
 };
-/* Esta versión NO usa IA ni backend: el análisis ocurre en el navegador (ver «MOTOR LOCAL»). Solo se usan Firebase Auth y Firestore. */
 
-/* ===================== UTILIDADES ===================== */
-const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const nz=t=>String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
-const toast=(m,k='')=>{const d=document.createElement('div');d.className=k;d.textContent=m;$('#toast').append(d);setTimeout(()=>d.remove(),5000)};
-const ST={ok:['Cumple','b-ok'],parcial:['Cumple parcialmente','b-parcial'],no:['No se evidencia','b-no'],na:['No aplica','b-na']};
-const fmtD=t=>t?.toDate?t.toDate().toLocaleDateString('es'):'';
-const color=p=>p>=85?'#1f8a4c':p>=70?'#2563b0':p>=50?'#d9731a':'#c62f3a';
-const label=p=>p>=85?'Compatibilidad alta':p>=70?'Compatibilidad favorable con ajustes':p>=50?'Compatibilidad parcial':'Compatibilidad baja';
-const busy=(b,on,t)=>{b.disabled=on;if(on){b._t=b.innerHTML;b.innerHTML='<span class="spin"></span>'+(t||'Procesando…')}else b.innerHTML=b._t||b.innerHTML};
-function confirmDlg(msg){return new Promise(r=>{$('#dlgMsg').textContent=msg;const d=$('#dlg');d.showModal();$('#dlgYes').onclick=()=>{d.close();r(true)};$('#dlgNo').onclick=()=>{d.close();r(false)}})}
-const S={user:null,resumes:[],jobs:[],analyses:[],opts:[],cur:{},sel:null,unsub:[]}; // estado global; sel = análisis abierto
-
-/* ===================== FIREBASE ===================== */
-let auth,db;const FB_OK=!!firebaseConfig.projectId;
-if(FB_OK){firebase.initializeApp(firebaseConfig);auth=firebase.auth();db=firebase.firestore()}
-else{$('#cfgWarn').classList.remove('hide');$('#authView').classList.remove('hide')}
-const col=n=>db.collection('users').doc(S.user.uid).collection(n);
-
-/* Autenticación */
-let reg=false;
-document.addEventListener('submit',async e=>{if(e.target.id!=='authForm')return;e.preventDefault();
-  if(!FB_OK)return toast('Configura firebaseConfig primero.','e');
-  const b=$('#authBtn');busy(b,true,'Un momento…');
-  try{
-    if(reg){if(!$('#consent').checked)throw new Error('Debes aceptar el tratamiento de datos para crear la cuenta.');
-      const c=await auth.createUserWithEmailAndPassword($('#em').value,$('#pw').value);
-      await db.collection('users').doc(c.user.uid).set({email:$('#em').value,consent:true,policyVersion:'1.0',consentAt:firebase.firestore.FieldValue.serverTimestamp()});
-    }else await auth.signInWithEmailAndPassword($('#em').value,$('#pw').value);
-  }catch(err){toast(err.message,'e')}finally{busy(b,false)}});
-function toggleAuth(){reg=!reg;$('#authTitle').textContent=reg?'Crear cuenta':'Iniciar sesión';$('#authBtn').textContent=reg?'Registrarme':'Entrar';$('#authToggle').textContent=reg?'Ya tengo cuenta':'Crear cuenta';$('#consentRow').classList.toggle('hide',!reg)}
-if(FB_OK)auth.onAuthStateChanged(u=>{S.user=u;S.unsub.forEach(f=>f());S.unsub=[];
-  $('#authView').classList.toggle('hide',!!u);$('#appView').classList.toggle('hide',!u);if(!u)return;
-  // Indicador de conexión: metadata de Firestore (fromCache=false => servidor alcanzado)
-  S.unsub.push(db.collection('users').doc(u.uid).onSnapshot({includeMetadataChanges:true},s=>setConn(!s.metadata.fromCache),()=>setConn(false)));
-  [['resumes','resumes'],['jobs','jobs'],['analyses','analyses'],['optimizations','opts']].forEach(([c,k])=>
-    S.unsub.push(col(c).orderBy('createdAt','desc').onSnapshot(s=>{S[k]=s.docs.map(d=>({id:d.id,...d.data()}));renderAll()},e=>{setConn(false);toast('Error de sincronización: '+e.message,'e')})));
-});
-function setConn(ok){$('#dot').classList.toggle('ok',ok);$('#conn').textContent=ok?'Firebase conectado':'Problema de conexión'}
-addEventListener('offline',()=>setConn(false));
-
-/* ===================== NAVEGACIÓN ===================== */
-function go(t){$$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='t-'+t));$$('.tab[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));scrollTo(0,0)}
-document.addEventListener('click',e=>{const t=e.target.closest('[data-tab]');if(t)return go(t.dataset.tab);
-  const a=e.target.closest('[data-act]');if(a&&ACT[a.dataset.act])ACT[a.dataset.act](a,a.dataset)});
-
-/* ===================== LECTURA DE ARCHIVOS ===================== */
-pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-async function validate(f){ // tipo real por firma binaria + tamaño
-  if(f.size>5*1024*1024)throw new Error('El archivo supera 5 MB.');
-  const h=new Uint8Array(await f.slice(0,4).arrayBuffer()),s=[...h].map(x=>String.fromCharCode(x)).join('');
-  if(/\.pdf$/i.test(f.name)&&s==='%PDF')return'pdf';
-  if(/\.docx$/i.test(f.name)&&h[0]===0x50&&h[1]===0x4b)return'docx';
-  throw new Error('Solo se permiten PDF o DOCX válidos.');
-}
-async function extract(f,kind){
-  const buf=await f.arrayBuffer();
-  if(kind==='docx')return(await mammoth.extractRawText({arrayBuffer:buf})).value;
-  const pdf=await pdfjsLib.getDocument({data:buf}).promise;let out='';
-  for(let i=1;i<=pdf.numPages;i++){const c=await(await pdf.getPage(i)).getTextContent();let y=null;
-    c.items.forEach(it=>{const ny=it.transform[5];out+=(y!==null&&Math.abs(ny-y)>2?'\n':'')+it.str+' ';y=ny});out+='\n\n'}
-  if(out.replace(/\s/g,'').length<50)throw new Error('El PDF no contiene texto seleccionable (¿escaneado?). El OCR no está incluido.');
-  return out;
-}
-/* Estructura del archivo (tablas, columnas, cuadros de texto, fuente, márgenes) detectada en el navegador. */
-/* Firestore no admite valores undefined: se eliminan antes de guardar. */
-const inspect=async(f,kind)=>JSON.parse(JSON.stringify(await inspect0(f,kind)));
-async function inspect0(f,kind){const buf=await f.arrayBuffer(),top=a=>{const m={};a.forEach(x=>m[x]=(m[x]||0)+1);return Object.entries(m).sort((p,q)=>q[1]-p[1])[0]?.[0]};
-  if(kind==='docx'){const z=await JSZip.loadAsync(buf),x=await z.file('word/document.xml').async('string'),n=r=>(x.match(r)||[]).length,hf=[];
-    for(const k of Object.keys(z.files))if(/word\/(header|footer)\d*\.xml$/.test(k)&&(await z.file(k).async('string')).replace(/<[^>]+>/g,'').trim())hf.push(k);
-    const mg=x.match(/<w:pgMar[^>]*w:left="(\d+)"/);
-    return{formato:'DOCX',tablas:n(/<w:tbl>/g),cuadrosDeTexto:n(/<w:txbxContent/g),seccionesConVariasColumnas:n(/<w:cols [^>]*w:num="[2-9]"/g),imagenes:n(/<w:drawing>/g),encabezadosOPiesConTexto:hf.length,fuente:top([...x.matchAll(/w:ascii="([^"]+)"/g)].map(m=>m[1])),tamanoFuentePt:+top([...x.matchAll(/<w:sz w:val="(\d+)"/g)].map(m=>m[1]/2)),margenIzquierdoCm:mg?+(mg[1]/567).toFixed(1):null}}
-  const pdf=await pdfjsLib.getDocument({data:buf}).promise,sz=[],fo=[],st=[];let minX=1e9,maxX=0,pw=0;
-  for(let i=1;i<=Math.min(pdf.numPages,3);i++){const p=await pdf.getPage(i);pw=p.view[2];const c=await p.getTextContent();
-    c.items.forEach(it=>{if(!it.str.trim())return;sz.push(Math.round(Math.abs(it.transform[3])));fo.push((c.styles[it.fontName]||{}).fontFamily||it.fontName);minX=Math.min(minX,it.transform[4]);maxX=Math.max(maxX,it.transform[4]+it.width);st.push(Math.round(it.transform[4]/pw*10))})}
-  const cl={};st.forEach(v=>cl[v]=(cl[v]||0)+1);const big=Object.entries(cl).filter(([k,v])=>v/st.length>.15).map(e=>+e[0]);
-  return{formato:'PDF',paginas:pdf.numPages,fuenteSegunPdfjs:top(fo),tamanoFuentePt:+top(sz),margenIzquierdoCm:+(minX/72*2.54).toFixed(1),margenDerechoCm:+((pw-maxX)/72*2.54).toFixed(1),posiblesVariasColumnas_heuristica:big.length>1&&Math.max(...big)-Math.min(...big)>=3}}
-async function loadCV(f){
-  try{const kind=await validate(f);
-    $('#cvInfo').classList.remove('hide');$('#cvInfo').textContent=`${f.name} · ${kind.toUpperCase()} · ${(f.size/1024).toFixed(0)} KB — leyendo…`;
-    $('#cvText').value=await extract(f,kind);S.cur.file=f;S.cur.kind=kind;S.cur.parsed=null;S.cur.facts=await inspect(f,kind).catch(()=>null);
-    $('#cvInfo').textContent=`${f.name} · ${kind.toUpperCase()} · ${(f.size/1024).toFixed(0)} KB — texto extraído`;
-    $('#cvPrev').innerHTML=kind==='pdf'?`<iframe title="Vista previa" style="width:100%;height:380px;border:1px solid var(--line);border-radius:8px" src="${URL.createObjectURL(f)}"></iframe>`:'<p class="note">Vista previa de DOCX no disponible; revisa el texto extraído.</p>';
-  }catch(e){toast(e.message,'e');$('#cvInfo').classList.add('hide')}
-}
-const drop=$('#drop');
-['dragover','dragenter'].forEach(v=>drop.addEventListener(v,e=>{e.preventDefault();drop.classList.add('over')}));
-['dragleave','drop'].forEach(v=>drop.addEventListener(v,e=>{e.preventDefault();drop.classList.remove('over')}));
-drop.addEventListener('drop',e=>e.dataTransfer.files[0]&&loadCV(e.dataTransfer.files[0]));
-drop.addEventListener('keydown',e=>{if(e.key==='Enter')$('#fileCV').click()});
-$('#fileCV').onchange=e=>e.target.files[0]&&loadCV(e.target.files[0]);
-$('#fileJob').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{$('#jText').value=await extract(f,await validate(f));toast('Vacante leída.','s')}catch(x){toast(x.message,'e')}};
-
-/* ===================== IA (backend seguro) ===================== */
-async function ai(action,payload){const f=LOCAL[action];if(!f)throw new Error('Acción no válida');return f(payload)} // mismo contrato que un backend, resuelto localmente
-/* ===================== MOTOR LOCAL (sin IA) =====================
-   Análisis por reglas y diccionarios, 100 % en el navegador: ningún texto sale hacia servicios de IA. */
-const LOCAL={};
-const STOP=new Set('de la el los las un una unos unas y o u e en con por para del al a que se su sus es son ser como mas muy sin sobre entre desde hasta este esta estos estas lo le les ya no si tambien cada otros otras otro otra debe deben tener tiene contar manejo conocimiento conocimientos experiencia anos ano minimo minima requerido requerida requeridos deseable deseables indispensable persona candidato candidata cargo area buen buena nivel capacidad habilidad habilidades laboral similar similares afines relacionada relacionadas relacionado'.split(' '));
-const TECH=['excel','word','powerpoint','power bi','sql','python','java','javascript','sap','erp','crm','autocad','jira','tableau','photoshop','office','linux','aws','azure','git','scrum','agile','kanban','itil','lean','six sigma','salesforce','oracle','mysql','react','html','css','node','docker','sharepoint','outlook','siigo','alegra','quickbooks'];
-const SOFT=['liderazgo','trabajo en equipo','comunicacion','analisis','proactiv','responsabilidad','adaptab','negociacion','organizacion','orientacion al cliente','resolucion de problemas','pensamiento critico','creatividad','empatia','autonomia','planificacion','atencion al detalle','toma de decisiones'];
-const LANG=['ingles','frances','portugues','aleman','italiano','mandarin'];
-const has=(n,t)=>new RegExp('(^|[^a-z0-9])'+t.replace(/[+#.]/g,'\\$&')+'($|[^a-z0-9])').test(n);
-const stem=w=>{w=nz(w).replace(/[^a-z0-9+#]/g,'');if(w.length<=4)return w;w=w.replace(/(aciones|acion|ciones|cion|mente|ando|iendo|ados|adas|idad|ores|es|s)$/,'');if(w.length>5)w=w.replace(/(ad[oa]|[aeo])$/,'');return w.slice(0,7)};
-const terms=t=>(String(t).toLowerCase().match(/[a-záéíóúñü0-9+#]{3,}/g)||[]).filter(w=>!STOP.has(nz(w))).map(w=>({w,s:stem(w)}));
-const keyT=t=>[...new Set(terms(t).filter(x=>!/^\d+$/.test(x.w)).map(x=>x.s))];
-const units=t=>t.split(/\n+|[.;]\s+/).map(x=>x.trim()).filter(x=>x.length>3);
-const reqYears=t=>{const m=nz(t).match(/(\d+)\s*\+?\s*(anos?|meses)/);return m?(m[2][0]==='m'?m[1]/12:+m[1]):0};
-/* Años de experiencia: une los rangos de fechas encontrados (evita contar dos veces periodos solapados). */
-function yearsOf(t){const now=new Date(),cur=now.getFullYear()*12+now.getMonth(),MES={ene:1,feb:2,mar:3,abr:4,may:5,jun:6,jul:7,ago:8,sep:9,set:9,oct:10,nov:11,dic:12};
-  const D='(?:(?:ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)[a-z]*\\.?\\s*(?:de\\s*)?|\\d{1,2}[\\/\\-.])?\\d{4}',RG=new RegExp('('+D+')\\s*(?:-|a|hasta|al)\\s*('+D+'|presente|actualidad|actual|hoy)','g');
-  const pd=s=>{if(/presente|actual|hoy/.test(s))return cur;const m=s.match(/(?:([a-z]{3})[a-z]*\.?\s*(?:de\s*)?|(\d{1,2})[\/\-.])?(\d{4})/);return +m[3]*12+(m[1]?(MES[m[1]]||1)-1:m[2]?+m[2]-1:0)};
-  const T=nz(t).replace(/[–—]/g,'-'),iv=[];let m;while((m=RG.exec(T))){const a=pd(m[1]),b=pd(m[2]);if(b>=a&&b-a<600)iv.push([a,b])}
-  iv.sort((x,y)=>x[0]-y[0]);let tot=0,end=-1,s0=0;iv.forEach(([a,b])=>{if(a>end){if(end>=0)tot+=end-s0;s0=a;end=b}else end=Math.max(end,b)});if(end>=0)tot+=end-s0;return +(tot/12).toFixed(1)}
-const HEAD=[['complementarios',/complementari|cursos|capacitaci|seminario|talleres/],['certificaciones',/certificaci|licencias/],['habilidades',/habilidades|conocimientos|skills|competencias tecnicas/],['competencias',/competencias|aptitudes|fortalezas/],['idiomas',/idioma|lengua/],['herramientas',/herramientas|software|programas/],['logros',/logros/],['proyectos',/proyectos|publicaciones|voluntariado/],['perfil',/perfil|resumen|objetivo|sobre mi|presentacion/],['experiencia',/experiencia|trayectoria|historial laboral/],['formacion',/formacion|educacion|estudios|academic/]];
-function headKey(line){const t=line.trim();if(!t||/^[•·▪*]/.test(t)||/[.@\d]/.test(t))return null;const l=t.replace(/[:\-–—_=*#]+/g,' ').trim(),w=l.split(/\s+/).length;if(l.length<3||l.length>40||w>(/:\s*$/.test(t)?5:3))return null;const n=nz(l);for(const[k,re]of HEAD)if(re.test(n))return k;return null}
-function parseSections(text){const S={contacto:'',perfil:'',experiencia:'',logros:'',formacion:'',complementarios:'',certificaciones:'',habilidades:'',competencias:'',idiomas:'',herramientas:'',proyectos:''};let k='contacto';
-  text.split('\n').forEach(l=>{const h=headKey(l);if(h){k=h;return}S[k]+=(S[k]?'\n':'')+l.trim()});Object.keys(S).forEach(x=>S[x]=S[x].replace(/\n{3,}/g,'\n\n').trim());return S}
-
-LOCAL.parseJob=({jobText})=>{
-  const HR=/requisito|perfil|se requiere|exigimos|buscamos|deseable|se valora|valorad|plus|preferible|funciones|responsabilidades|actividades|tareas|que haras|mision|ofrecemos|beneficios|oferta|salario|condiciones|como aplicar|sobre nosotros|acerca de/;
-  const isHead=l=>l.length<60&&(/:\s*$/.test(l)||l===l.toUpperCase()||l.split(/\s+/).length<=2)&&HR.test(nz(l));
-  const raw=jobText.split(/\n+/).map(l=>l.replace(/^[\s•·▪◦>*\-–—]+|^\d+[.)]\s+/g,'').trim()).filter(Boolean);
-  let sec=raw.some(isHead)?'intro':'req';const out=[],seen=new Set();
-  for(const line of raw){const nl=nz(line);
-    if(isHead(line)){sec=/deseable|valora|plus|preferible/.test(nl)?'des':/funciones|responsabilidades|actividades|tareas|haras|mision/.test(nl)?'fun':/ofrecemos|beneficios|oferta|salario|condiciones|aplicar|nosotros|acerca/.test(nl)?'skip':'req';continue}
-    for(const l of line.split(/\.\s+|;\s*/)){const n=nz(l);if(l.length<8||sec==='skip')continue;
-      if(sec==='intro'&&!/\d+\s*(anos|meses)|se requiere|indispensable|obligatori/.test(n))continue;
-      let type=sec==='des'||sec==='fun'||sec==='intro'?'deseable':'obligatorio';
-      if(/deseable|se valora|valorad|plus|preferible|ventaja|ideal/.test(n))type='deseable';else if(/indispensable|obligatori|excluyente|requerid|imprescindible|se requiere/.test(n))type='obligatorio';
-      const category=sec==='fun'?'responsabilidad':/\d+\s*(anos?|meses)|experiencia/.test(n)?'experiencia':LANG.some(x=>n.includes(x))?'idioma':/certific|licencia|tarjeta profesional|diplomado/.test(n)?'certificación':/tecnolog|profesional en|ingenier|licenciad|tecnic[oa]\b|bachiller|maestr|especializaci|posgrado|titulo|titulad|egresad|estudiante|carrera/.test(n)?'formación':TECH.some(t=>has(n,t))?'herramienta':SOFT.some(x=>n.includes(x))?'competencia':'técnico';
-      if(seen.has(n))continue;seen.add(n);out.push({id:'r'+out.length,text:l.trim(),category,type})}}
-  if(!out.length)throw new Error('No se detectaron requisitos. Pega la vacante con una línea o viñeta por requisito.');return{requirements:out.slice(0,40)}};
-
-LOCAL.parseResume=({text})=>({sections:parseSections(text)});
-
-LOCAL.compare=({resumeText,requirements})=>{
-  const U=units(resumeText),UT=U.map(u=>new Set(terms(u).map(t=>t.s))),all=new Map();terms(resumeText).forEach(t=>all.set(t.s,(all.get(t.s)||0)+1));
-  const yrs=yearsOf(resumeText),sec=parseSections(resumeText);
-  const items=requirements.map(r=>{const kt=keyT(r.text);
-    if(r.type==='na'||!kt.length)return{id:r.id,status:'na',evidence:'',notes:'No hay términos evaluables en este requisito.',fix:''};
-    let best=0,bi=-1;UT.forEach((s,i)=>{const c=kt.filter(k=>s.has(k)).length;if(c>best){best=c;bi=i}});
-    const inAll=kt.filter(k=>all.has(k)).length;let st=best/kt.length>=.6?'ok':(best/kt.length>=.3||inAll/kt.length>=.5)?'parcial':'no';
-    if(best===0)st='no';const need=reqYears(r.text);let note=`Términos de la requisito hallados en el documento: ${inAll} de ${kt.length}.`.replace('de la requisito','del requisito');
-    if(need){if(yrs===0){note+=' No se pudieron calcular años a partir de las fechas (revisa su formato).';if(st==='ok')st='parcial'}else if(yrs<need){note+=` Fechas detectadas: ~${yrs} años acumulados; se piden ${need}.`;if(st==='ok')st='parcial'}else note+=` Fechas detectadas: ~${yrs} años acumulados (se piden ${need}).`}
-    const fix=st==='ok'?'':st==='parcial'?'Precisa la evidencia (cargo, herramienta, resultado) solo si es real y verificable.':'No se encontró en el texto. Si posees esta experiencia o conocimiento, agrégalo con detalles verificables; si no, no lo incluyas.';
-    return{id:r.id,status:st,evidence:st==='no'?'':U[bi].slice(0,220),notes:note+' Es una coincidencia por palabras: revisa el sentido.',fix}});
-  const R=new Map(items.map(i=>[i.id,i])),act=requirements.filter(r=>r.type!=='na');
-  const freq=new Map();act.forEach(r=>terms(r.text).forEach(t=>{if(t.w.length<4||/^\d+$/.test(t.w))return;const e=freq.get(t.s)||{w:t.w,c:0};e.c++;freq.set(t.s,e)}));
-  const top=[...freq.entries()].sort((a,b)=>b[1].c-a[1].c).slice(0,30);
-  const keywords={found:top.filter(([s])=>all.has(s)).map(([,e])=>e.w),missing:top.filter(([s])=>!all.has(s)).map(([,e])=>e.w),weak:top.filter(([s])=>all.get(s)===1).map(([,e])=>e.w),
-    technical:TECH.filter(t=>act.some(r=>has(nz(r.text),t))),visibility:SOFT.filter(x=>act.some(r=>nz(r.text).includes(x))&&(nz(resumeText).split(x).length-1)<=1)};
-  const avg=c=>{const a=act.filter(r=>r.category===c||(c==='experiencia'&&r.category==='responsabilidad')).map(r=>R.get(r.id));return a.length?a.reduce((s,i)=>s+({ok:1,parcial:.5}[i.status]||0),0)/a.length:null};
-  const vd=v=>v==null?'parcial':v>=.75?'ok':v>=.4?'parcial':'no',maxNeed=Math.max(0,...act.map(r=>reqYears(r.text)));
-  const quant=sec.experiencia.split('\n').filter(l=>/\d+\s*%|\$\s*\d|\d+\s*(clientes|usuarios|personas|proyectos|ventas|millones|mil)\b/i.test(l)).length;
-  const miss=act.filter(r=>r.type==='obligatorio'&&R.get(r.id).status==='no').length;
-  const experience=[{aspect:'Experiencia acumulada (según fechas)',verdict:maxNeed?(yrs>=maxNeed?'ok':yrs>0?'parcial':'no'):(yrs>0?'ok':'parcial'),detail:`~${yrs} años detectados${maxNeed?` frente a ${maxNeed} solicitados`:''}. Cálculo aproximado a partir de rangos de fechas.`},
-    {aspect:'Experiencia y funciones frente a la vacante',verdict:vd(avg('experiencia')),detail:'Según el cumplimiento de los requisitos de experiencia y responsabilidades.'},
-    {aspect:'Formación académica',verdict:vd(avg('formación')),detail:'Según el cumplimiento de los requisitos de formación.'},
-    {aspect:'Certificaciones',verdict:vd(avg('certificación')),detail:'Según los requisitos de certificación detectados (si no hay ninguno, se muestra "parcial").'},
-    {aspect:'Logros cuantificados',verdict:quant>=3?'ok':quant>0?'parcial':'no',detail:`${quant} línea(s) con cifras en la experiencia. Si tienes resultados reales y verificables, añádelos.`},
-    {aspect:'Información por ampliar',verdict:miss?'no':'ok',detail:miss?`${miss} requisito(s) obligatorio(s) sin evidencia en el documento.`:'Todos los obligatorios tienen alguna evidencia.'}];
-  return{items,keywords,experience}};
-
-LOCAL.optimize=({resumeText,requirements,items})=>{
-  const out=[],sec=parseSections(resumeText),push=o=>out.push({id:'s'+out.length,original:'',needsConfirmation:false,...o}),SEC={herramienta:'Habilidades técnicas','técnico':'Habilidades técnicas',competencia:'Competencias',idioma:'Idiomas','certificación':'Certificaciones'};
-  items.forEach(i=>{const r=requirements.find(x=>x.id===i.id);if(!r||r.type==='na'||i.status!=='no'||!SEC[r.category]||out.length>=10)return;
-    push({section:SEC[r.category],proposed:(()=>{const tt=TECH.filter(t=>has(nz(r.text),t));return tt.length?tt.map(t=>t[0].toUpperCase()+t.slice(1)).join(', '):[...new Set(terms(r.text).filter(t=>!/^\d+$/.test(t.w)).map(t=>t.w))].slice(0,4).join(', ')})(),reason:`La vacante pide «${r.text.slice(0,80)}» y el documento no lo evidencia. Acepta solo si realmente lo posees; puedes editar el texto.`,needsConfirmation:true})});
-  const fx=l=>l.replace(/\s{2,}/g,' ').replace(/\s+([,.;:])/g,'$1').replace(/([a-záéíóúñ])([,;])(?=[a-záéíóúñ])/gi,'$1$2 ').replace(/\b(\w{2,})\s+\1\b/gi,'$1');
-  resumeText.split('\n').map(l=>l.trim()).filter(Boolean).forEach(l=>{const f=fx(l);if(f!==l&&out.length<40)push({section:'Ortografía y formato',original:l,proposed:f,reason:'Corrige espacios, puntuación o palabras repetidas.'})});
-  const js=new Set(requirements.filter(r=>r.type!=='na').flatMap(r=>terms(r.text).map(t=>t.s))),parts=sec.habilidades.split(/\n|,|;/).map(x=>x.replace(/^[•·▪\-–*\s]+/,'').trim()).filter(Boolean),rel=p=>terms(p).some(t=>js.has(t.s)),re=[...parts.filter(rel),...parts.filter(p=>!rel(p))];
-  if(parts.length>2&&re.join()!==parts.join())push({section:'Habilidades técnicas',original:sec.habilidades,proposed:re.join('\n'),reason:'Pone primero las habilidades que menciona la vacante; no agrega ni quita ninguna.'});
-  const rs=new Map(terms(resumeText).map(t=>[t.s,t.w])),jf=[...new Set(requirements.filter(r=>r.type==='obligatorio').flatMap(r=>terms(r.text).map(t=>t.s)))].filter(s=>rs.has(s)).slice(0,5).map(s=>rs.get(s));
-  if(jf.length>=2)push({section:'Perfil profesional',original:sec.perfil,proposed:(sec.perfil?sec.perfil+' ':'')+`Experiencia relacionada con: ${jf.join(', ')}.`,reason:'Hace visibles en el perfil términos de la vacante que ya aparecen en tu documento.'});
-  return{suggestions:out}};
-
-LOCAL.compose=({resumeText,accepted})=>{
-  const sec=parseSections(resumeText),add={},KEY={'Perfil profesional':'perfil','Habilidades técnicas':'habilidades','Competencias':'competencias','Idiomas':'idiomas','Certificaciones':'certificaciones'};
-  accepted.forEach(s=>{if(s.original){for(const k in sec)if(sec[k].includes(s.original)){sec[k]=sec[k].replace(s.original,s.proposed);return}}const k=KEY[s.section];if(k)(add[k]=add[k]||[]).push(s.proposed)});
-  for(const k in add)sec[k]=[sec[k],...add[k]].filter(Boolean).join('\n');
-  const c=sec.contacto.split('\n').filter(Boolean),ORD=[['Perfil profesional','perfil'],['Experiencia laboral','experiencia'],['Logros profesionales','logros'],['Formación académica','formacion'],['Estudios complementarios','complementarios'],['Habilidades técnicas','habilidades'],['Herramientas','herramientas'],['Competencias','competencias'],['Idiomas','idiomas'],['Certificaciones','certificaciones'],['Proyectos y publicaciones','proyectos']];
-  return{name:c[0]||'Nombre',contact:c.slice(1).join(' | '),sections:ORD.filter(([,k])=>sec[k]).map(([h,k])=>({heading:h,lines:sec[k].split('\n').filter(l=>l.trim()).map(l=>{const b=/^[•·▪*\-–]\s+/.test(l);return{text:l.replace(/^[•·▪*\-–]\s+/,''),bullet:b,bold:!b&&k==='experiencia'&&/(19|20)\d{2}|presente|actual/i.test(l)&&l.length<120}})}))}};
-
-LOCAL.visual=({resumeText,facts})=>{
-  const f=facts||{},w=resumeText.split(/\s+/).length,sec=parseSections(resumeText),n=nz(resumeText);let sc=100;const st=[],pr=[],rc=[];
-  const bad=(p,m,r)=>{sc-=p;pr.push(m);rc.push(r)},ok=m=>st.push(m);
-  if(!facts)pr.push('No hay datos de estructura del archivo; solo se evaluó el texto.');
-  else{f.tablas>0?bad(15,`Se detectaron ${f.tablas} tabla(s).`,'Reemplaza las tablas por texto en una sola columna.'):ok('Sin tablas.');
-    f.cuadrosDeTexto>0?bad(15,`Se detectaron ${f.cuadrosDeTexto} cuadro(s) de texto.`,'Pasa su contenido al cuerpo del documento.'):ok('Sin cuadros de texto.');
-    (f.seccionesConVariasColumnas>0)?bad(15,'Hay secciones con varias columnas.','Usa una sola columna.'):f.posiblesVariasColumnas_heuristica?bad(8,'Posible diseño de varias columnas (estimación).','Verifica que sea de una sola columna.'):ok('Una sola columna (probable).');
-    f.encabezadosOPiesConTexto>0&&bad(10,'Hay texto en encabezados o pies de página.','No pongas datos esenciales (contacto) allí.');
-    f.imagenes>0&&bad(5,`Hay ${f.imagenes} imagen(es).`,'Asegura que ninguna contenga información esencial solo como imagen.');
-    const fs=f.tamanoFuentePt;if(fs){fs<10?bad(10,`Fuente pequeña (~${fs} pt).`,'Usa entre 10 y 12 pt.'):fs>12.5?bad(5,`Fuente grande (~${fs} pt).`,'Usa entre 10 y 12 pt.'):ok(`Tamaño de fuente adecuado (~${fs} pt).`)}
-    const mg=Math.min(f.margenIzquierdoCm??9,f.margenDerechoCm??9);if(mg<9){mg<1.5?bad(8,`Márgenes estrechos (~${mg} cm).`,'Usa al menos 2 cm.'):ok(`Márgenes adecuados (~${mg} cm).`)}
-    f.paginas>2&&bad(8,`El documento tiene ${f.paginas} páginas.`,'Procura 1–2 páginas.')}
-  w<200?bad(10,'Documento muy corto.','Amplía funciones y logros reales.'):w>1000?bad(8,'Documento muy extenso.','Resume lo menos relevante.'):ok(`Extensión adecuada (~${w} palabras).`);
-  ['experiencia','formacion'].forEach(k=>sec[k]?ok(`Sección «${k}» reconocible.`):bad(6,`No se reconoce la sección «${k}».`,'Usa encabezados convencionales (Experiencia laboral, Formación académica).'));
-  (sec.habilidades||sec.herramientas)?ok('Sección de habilidades reconocible.'):bad(6,'No se reconoce la sección de habilidades.','Agrega «Habilidades técnicas».');
-  /\S+@\S+\.\S+/.test(resumeText)?ok('Correo de contacto presente.'):bad(8,'No se encontró correo electrónico.','Incluye un correo en el encabezado.');
-  /\+?\d[\d\s().-]{7,}/.test(resumeText)?ok('Teléfono presente.'):bad(4,'No se encontró teléfono.','Incluye un teléfono.');
-  /^\s*[•·▪\-–*]/m.test(resumeText)?ok('Usa viñetas.'):bad(5,'No se detectan viñetas.','Describe funciones y logros con viñetas.');
-  return{score:Math.max(0,sc),strengths:st,problems:pr,recommendations:rc,structure:['Datos de contacto (nombre, correo, teléfono, ciudad)','Perfil profesional (3–4 líneas)','Experiencia laboral en orden cronológico inverso (cargo, empresa, fechas, viñetas con funciones y logros)','Formación académica','Estudios complementarios y certificaciones','Habilidades técnicas y herramientas','Competencias','Idiomas']}};
-
-/* Metodología: obligatorio=3, deseable=1; Cumple=1, Parcial=0,5, No evidencia=0; "No aplica" se excluye. */
-function score(items,reqs){let w=0,s=0;items.forEach(i=>{const r=reqs.find(x=>x.id===i.id);if(!r||r.type==='na'||i.status==='na')return;const p=r.type==='obligatorio'?3:1;w+=p;s+=p*({ok:1,parcial:.5,no:0}[i.status]||0)});return w?Math.round(s/w*100):null}
-/* La IA propone; el código verifica que la evidencia exista literalmente en la HV. */
-function verify(items,text){const T=nz(text);return items.map(i=>(i.status==='ok'||i.status==='parcial')&&!(i.evidence&&T.includes(nz(i.evidence)))?{...i,status:'no',evidence:'',notes:'La cita de evidencia propuesta por la IA no aparece literalmente en la HV; se marca como no evidenciada. '+(i.notes||'')}:i)}
-
-/* ===================== FLUJO DE ANÁLISIS ===================== */
-async function extractReqs(btn){
-  const t=$('#jText').value.trim();if(t.length<40)return toast('Pega la descripción completa de la vacante.','e');
-  busy(btn,true,'Identificando…');
-  try{const r=await ai('parseJob',{jobText:t});S.cur.reqs=r.requirements.map((x,i)=>({...x,id:x.id||'r'+i}));renderReqs();$('#reqCard').classList.remove('hide')}
-  catch(e){toast(e.message,'e')}finally{busy(btn,false)}}
-function renderReqs(){$('#reqBody').innerHTML=S.cur.reqs.map((r,i)=>`<tr><td><input class="rtx" data-i="${i}" value="${esc(r.text)}" aria-label="Texto del requisito"></td><td>${esc(r.category)}</td><td><select aria-label="Clasificación" data-i="${i}" class="clsf">${['obligatorio','deseable','na'].map(v=>`<option value="${v}" ${r.type===v?'selected':''}>${v==='na'?'No aplica':v[0].toUpperCase()+v.slice(1)}</option>`).join('')}</select></td></tr>`).join('')}
-document.addEventListener('change',e=>{if(e.target.classList.contains('clsf'))S.cur.reqs[e.target.dataset.i].type=e.target.value;if(e.target.classList.contains('rtx'))S.cur.reqs[e.target.dataset.i].text=e.target.value});
-
-async function analyze(btn){
-  const text=$('#cvText').value.trim();if(!S.cur.file&&!S.cur.resumeId)return toast('Carga primero una hoja de vida.','e');
-  if(text.length<100)return toast('El texto de la HV es demasiado corto.','e');
-  busy(btn,true,'Analizando…');const P=m=>$('#prog').textContent=m;
-  try{
-    const uid=S.user.uid;let rid=S.cur.resumeId,path=S.cur.path,name=S.cur.name;
-    if(S.cur.file){P('Guardando original en este dispositivo (sin modificarlo)…');rid=col('resumes').doc().id;name=S.cur.file.name;path='';await idbPut(rid,S.cur.file);}
-    P('Extrayendo secciones…');const parsed=(await ai('parseResume',{text})).sections;
-    P('Comparando requisitos…');const cmp=await ai('compare',{resumeText:text,requirements:S.cur.reqs});
-    const items=verify(cmp.items,text),sc=score(items,S.cur.reqs);
-    P('Guardando…');
-    await col('resumes').doc(rid).set({name,storagePath:path,text,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
-    const jid=col('jobs').doc().id;const job={title:$('#jTitle').value,company:$('#jCo').value,location:$('#jLoc').value,mode:$('#jMod').value,text:$('#jText').value,requirements:S.cur.reqs};
-    await col('jobs').doc(jid).set({...job,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
-    const aid=col('analyses').doc().id;
-    await col('analyses').doc(aid).set({resumeId:rid,resumeName:name,resumePath:path,jobId:jid,jobTitle:job.title,company:job.company,candidate:(parsed?.contacto||'').toString().split('\n')[0].slice(0,80),
-      reqs:S.cur.reqs,items,score:sc,keywords:cmp.keywords||{},experience:cmp.experience||[],parsed,facts:S.cur.facts||null,method:'v1',createdAt:firebase.firestore.FieldValue.serverTimestamp()});
-    S.cur.resumeId=rid;S.cur.path=path;S.cur.name=name;S.cur.file=null;S.sel=aid;
-    toast('Análisis completado.','s');P('');
-    setTimeout(()=>{renderAll();go('res')},300);
-  }catch(e){toast(e.message,'e');P('')}finally{busy(btn,false)}}
-
-/* ===================== RENDER ===================== */
-const cur=()=>S.analyses.find(a=>a.id===S.sel);
-function ring(p){const c=color(p),r=52,L=2*Math.PI*r;return`<svg width="140" height="140" viewBox="0 0 140 140" role="img" aria-label="${p} por ciento"><circle cx="70" cy="70" r="${r}" fill="none" stroke="#e5eaf3" stroke-width="14"/><circle cx="70" cy="70" r="${r}" fill="none" stroke="${c}" stroke-width="14" stroke-dasharray="${L*p/100} ${L}" transform="rotate(-90 70 70)" stroke-linecap="round"/><text x="70" y="78" text-anchor="middle" font-size="28" font-weight="700" fill="${c}">${p}%</text></svg>`}
-function aCard(a){return`<div class="card"><b>${esc(a.jobTitle||'Sin cargo')}</b><br><small>${esc(a.company||'')} · ${fmtD(a.createdAt)}</small><div class="row" style="margin-top:8px;flex-wrap:nowrap">${a.score==null?'<span class="badge b-na">Sin puntaje</span>':`<span class="badge" style="background:${color(a.score)}">${a.score}%</span>`}<button class="btn sm" data-act="open" data-id="${a.id}">Ver</button></div></div>`}
-function renderAll(){renderDash();renderRes();renderOpt();renderVis();renderHist()}
-function renderDash(){
-  const o=S.analyses.filter(a=>a.optDoc).length;
-  $('#stats').innerHTML=[['Hojas de vida',S.resumes.length],['Vacantes analizadas',S.jobs.length],['Análisis realizados',S.analyses.length],['HV optimizadas',o]].map(([l,n])=>`<div class="card stat"><b>${n}</b>${l}</div>`).join('');
-  $('#recent').innerHTML=S.analyses.slice(0,6).map(aCard).join('')||'<p>Aún no hay análisis. Pulsa «Nuevo análisis» para empezar.</p>'}
-function renderRes(){
-  const a=cur();if(!a){$('#resBody').innerHTML='<p>Realiza o abre un análisis para ver resultados.</p>';return}
-  const miss=a.items.filter(i=>{const r=a.reqs.find(x=>x.id===i.id);return r?.type==='obligatorio'&&i.status==='no'});
-  const k=a.keywords||{},chips=(arr,c)=>(arr||[]).map(x=>`<span class="${c}">${esc(x)}</span>`).join('')||'<small>—</small>';
-  $('#resBody').innerHTML=`
-  <div class="card row" style="align-items:center"><div style="flex:0 0 150px">${a.score==null?'—':ring(a.score)}</div>
-   <div><h3>${esc(a.jobTitle)} ${a.company?'· '+esc(a.company):''}</h3><b style="color:${color(a.score||0)}">${a.score==null?'No hay requisitos evaluables':label(a.score)}</b>
-   <p style="font-size:14px;color:var(--mut)"><b>Cómo se calculó:</b> cada requisito pesa 3 si es obligatorio y 1 si es deseable; Cumple=1, Cumple parcialmente=0,5, No se evidencia=0; «No aplica» se excluye. Puntaje = suma ponderada ÷ peso total aplicable. Es un indicador orientativo: no es una probabilidad de contratación ni garantiza superar el ATS de una empresa.</p></div></div>
-  ${miss.length?`<div class="alert"><b>Requisitos obligatorios sin evidencia (${miss.length}):</b><ul>${miss.map(i=>`<li>${esc(a.reqs.find(x=>x.id===i.id).text)}</li>`).join('')}</ul>Esto no significa que no tengas la competencia: indica que el documento no la demuestra.</div>`:''}
-  <div class="card"><h3>Cumplimiento de requisitos</h3><div class="tw"><table><thead><tr><th>Requisito</th><th>Clasif.</th><th>Estado</th><th>Evidencia en la HV</th><th>Observaciones</th><th>Corrección recomendada</th></tr></thead><tbody>
-  ${a.items.map(i=>{const r=a.reqs.find(x=>x.id===i.id)||{};return`<tr><td>${esc(r.text)}</td><td>${esc(r.type)}</td><td><span class="badge ${ST[i.status][1]}">${ST[i.status][0]}</span></td><td>${esc(i.evidence)||'—'}</td><td>${esc(i.notes)}</td><td>${esc(i.fix)}</td></tr>`}).join('')}</tbody></table></div></div>
-  <div class="card"><h3>Palabras clave ATS</h3><p><b>Encontradas</b></p><div class="chips">${chips(k.found,'f')}</div><p><b>Ausentes</b></p><div class="chips">${chips(k.missing,'m')}</div><p><b>Con poca relevancia</b></p><div class="chips">${chips(k.weak,'w')}</div><p><b>Técnicas importantes</b></p><div class="chips">${chips(k.technical,'')}</div><p><b>Competencias que deberían tener más visibilidad</b></p><div class="chips">${chips(k.visibility,'')}</div>
-  <p class="note">Solo incorpora una palabra clave si realmente posees esa competencia o experiencia.</p></div>
-  <div class="card"><h3>Experiencia y formación</h3>${(a.experience||[]).map(x=>`<p><span class="badge ${ST[x.verdict]?.[1]||'b-na'}">${ST[x.verdict]?.[0]||'—'}</span> <b>${esc(x.aspect)}</b><br>${esc(x.detail)}</p>`).join('')||'—'}</div>
-  <div class="card"><h3>Información extraída de la HV</h3><div class="grid">${Object.entries(a.parsed||{}).map(([k,v])=>`<div><b>${esc(k)}</b><br><small style="white-space:pre-wrap">${esc(Array.isArray(v)?v.join('\n'):v)}</small></div>`).join('')}</div></div>
-  <button class="btn" data-act="goOpt">Ir a optimización</button>`}
-
-/* ---- Optimización ---- */
-function renderOpt(){
-  const a=cur();if(!a){$('#optBody').innerHTML='<p>Abre un análisis primero.</p>';return}
-  const sg=a.suggestions;
-  $('#optBody').innerHTML=`<p><button class="btn" id="btnOpt" data-act="genOpt">Generar hoja de vida optimizada</button></p>
-  <div class="note">Nunca se inventan empleos, títulos, fechas, métricas ni habilidades. Lo que la vacante pide y la HV no demuestra se te pregunta antes de incluirlo.</div>
-  ${(sg||[]).map((s,i)=>`<div class="card"><b>${esc(s.section)}</b> <small>— ${esc(s.reason)}</small>
-   <div class="diff"><div class="o"><b>Original</b>\n${esc(s.original)||'(vacío)'}</div><div class="p"><b>Propuesto</b>\n<span id="pp${i}">${esc(s.proposed)}</span></div></div>
-   ${s.needsConfirmation?`<p class="alert" style="margin-top:8px"><label style="font-weight:400"><input type="checkbox" style="width:auto" id="cf${i}" ${s.confirmed?'checked':''} data-act="confirmS" data-i="${i}"> Confirmo que tengo esta experiencia o conocimiento y puedo demostrarlo.</label></p>`:''}
-   <p class="row"><span class="badge ${s.state==='ok'?'b-ok':s.state==='no'?'b-no':'b-na'}">${s.state==='ok'?'Aceptada':s.state==='no'?'Rechazada':'Pendiente'}</span>
-   <button class="btn sm" data-act="sug" data-i="${i}" data-v="ok">Aceptar</button><button class="btn sm sec" data-act="sug" data-i="${i}" data-v="no">Rechazar</button><button class="btn sm sec" data-act="editS" data-i="${i}">Editar manualmente</button></p></div>`).join('')}
-  ${sg?.length?`<p class="row"><button class="btn" id="btnDl" data-act="build">Descargar hoja de vida optimizada</button><button class="btn sec" id="btnPdf" data-act="buildPdf">Descargar PDF</button></p><p id="optMsg"></p>`:''}`}
-async function genOpt(btn){const a=cur();busy(btn,true,'Generando propuestas…');
-  try{const r=await ai('optimize',{resumeText:(S.resumes.find(x=>x.id===a.resumeId)||{}).text,requirements:a.reqs,items:a.items});
-    a.suggestions=r.suggestions.map(s=>({...s,state:'',confirmed:false}));renderOpt();toast('Propuestas listas: revísalas una a una.','s')}
-  catch(e){toast(e.message,'e')}finally{busy(btn,false)}}
-async function persistSug(){await col('analyses').doc(S.sel).update({suggestions:cur().suggestions})}
-function sug(i,v){const s=cur().suggestions[i];if(v==='ok'&&s.needsConfirmation&&!s.confirmed)return toast('Confirma primero que posees esta experiencia.','e');s.state=v;renderOpt();persistSug().catch(e=>toast(e.message,'e'))}
-function editS(i){const s=cur().suggestions[i],n=prompt('Edita el texto propuesto:',s.proposed);if(n!==null){s.proposed=n;s.state='ok';renderOpt();persistSug().catch(e=>toast(e.message,'e'))}}
-async function compose(){const a=cur(),acc=a.suggestions.filter(s=>s.state==='ok');
-  if(!acc.length)throw new Error('Acepta al menos una corrección.');
-  const c=await ai('compose',{resumeText:S.resumes.find(x=>x.id===a.resumeId).text,accepted:acc,job:{title:a.jobTitle,company:a.company}});
-  // vista previa y aprobación final antes de descargar
-  const ok=await new Promise(r=>{$('#dlgMsg').innerHTML='<b>Vista previa</b><div style="max-height:50vh;overflow:auto;font-size:13px"><b>'+esc(c.name)+'</b><br>'+esc(c.contact)+c.sections.map(s=>`<p><b>${esc(s.heading)}</b><br>${s.lines.map(l=>(l.bullet?'• ':'')+esc(l.text)).join('<br>')}</p>`).join('')+'</div>¿Apruebas esta versión?';
-    $('#dlgYes').textContent='Aprobar y descargar';$('#dlgYes').className='btn';$('#dlg').showModal();$('#dlgYes').onclick=()=>{$('#dlg').close();r(true)};$('#dlgNo').onclick=()=>{$('#dlg').close();r(false)}});
-  $('#dlgYes').textContent='Eliminar';$('#dlgYes').className='btn red';return ok?c:null}
-async function buildBlob(c){const D=docx,F='Calibri',P=(t,o={})=>new D.Paragraph({...o,children:[new D.TextRun({text:t,font:F,size:o.sz||22,bold:o.b})]});
-  const ch=[P(c.name,{sz:36,b:1}),P(c.contact||'')];
-  c.sections.forEach(s=>{ch.push(new D.Paragraph({heading:D.HeadingLevel.HEADING_1,spacing:{before:240,after:80},children:[new D.TextRun({text:s.heading,bold:true,size:26,font:F})]}));
-    s.lines.forEach(l=>ch.push(l.bullet?P(l.text,{bullet:{level:0}}):P(l.text,{b:l.bold})))});
-  const blob=await D.Packer.toBlob(new D.Document({sections:[{properties:{page:{margin:{top:1000,bottom:1000,left:1100,right:1100}}},children:ch}]}));
-  const chk=await mammoth.extractRawText({arrayBuffer:await blob.arrayBuffer()}); // verifica que el DOCX se pueda abrir
-  if(!chk.value.includes(c.name))throw new Error('El DOCX generado no pasó la verificación de lectura.');return blob}
-function dl(blob,name){const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download=name;l.click();setTimeout(()=>URL.revokeObjectURL(u),2000)}
-async function build(btn){const a=cur();busy(btn,true,'Generando…');
-  try{const c=await compose();if(!c)return;const blob=await buildBlob(c);
-    const fn=`HV_${(a.jobTitle||'vacante').replace(/\W+/g,'_')}_${new Date().toISOString().slice(0,10)}.docx`;await col('analyses').doc(S.sel).update({optDoc:c,optName:fn,optimizedAt:firebase.firestore.FieldValue.serverTimestamp()});
-    dl(blob,fn);S.lastBlob=blob;$('#optMsg').textContent='Archivo generado, verificado y guardado: '+fn;toast('HV optimizada generada. El original no se modificó.','s')}
-  catch(e){toast(e.message,'e')}finally{busy(btn,false)}}
-/* PDF generado en el navegador con jsPDF: una columna, fuente estándar y texto seleccionable (sin servidor de conversión). */
-function buildPdfBlob(c){const{jsPDF}=window.jspdf,d=new jsPDF({unit:'mm',format:'a4'}),M=20,mw=170;let y=M;
-  const line=(t,sz,b,ind=0)=>{d.setFont('helvetica',b?'bold':'normal');d.setFontSize(sz);d.splitTextToSize(String(t||''),mw-ind).forEach(l=>{if(y>277){d.addPage();y=M}d.text(l,M+ind,y);y+=sz*0.44})};
-  line(c.name,18,1);line(c.contact,10,0);
-  c.sections.forEach(s=>{y+=3;line(s.heading,13,1);s.lines.forEach(l=>line((l.bullet?'- ':'')+l.text,10.5,l.bold,l.bullet?4:0))});
-  return d.output('blob')}
-function buildPdf(){const a=cur();if(!a?.optDoc)return toast('Primero genera y aprueba el DOCX con «Descargar hoja de vida optimizada».','e');
-  try{dl(buildPdfBlob(a.optDoc),a.optName.replace(/\.docx$/,'.pdf'));toast('PDF generado.','s')}catch(e){toast(e.message,'e')}}
-
-/* ---- Presentación visual ---- */
-function localChecks(t){const w=t.split(/\s+/).length,L=t.split('\n').filter(x=>x.trim());const heads=['experiencia','educacion','formacion','habilidades','perfil','idiomas'].filter(h=>nz(t).includes(h));
-  return[[`Extensión: ~${w} palabras (≈${Math.max(1,Math.round(w/500))} pág.)`,w>=250&&w<=1100],[`Secciones convencionales reconocibles: ${heads.length}/6`,heads.length>=4],[`Viñetas detectadas: ${L.filter(x=>/^\s*[•\-–·▪*]/.test(x)).length}`,L.some(x=>/^\s*[•\-–·▪*]/.test(x))],
-  ['Correo de contacto presente',/\S+@\S+\.\S+/.test(t)],['Teléfono presente',/\+?\d[\d\s().-]{6,}/.test(t)]]}
-function renderVis(){const a=cur();if(!a){$('#visBody').innerHTML='<p>Abre un análisis primero.</p>';return}
-  const t=(S.resumes.find(x=>x.id===a.resumeId)||{}).text||'',v=a.visual;
-  $('#visBody').innerHTML=`<div class="card"><h3>Verificaciones locales (sobre el texto)</h3>${localChecks(t).map(([m,ok])=>`<p><span class="badge ${ok?'b-ok':'b-parcial'}">${ok?'Bien':'Revisar'}</span> ${esc(m)}</p>`).join('')}
-  ${a.facts?'<p><b>Estructura detectada en el archivo</b></p><ul>'+Object.entries(a.facts).map(([k,v])=>`<li>${esc(k)}: <b>${esc(v)}</b></li>`).join('')+'</ul>':'<p class="note">No hay datos de estructura del archivo para este análisis.</p>'}
-  <button class="btn" id="btnVis" data-act="runVis">Diagnóstico visual completo</button></div>
-  ${v?`<div class="card"><h3>Calificación de presentación: ${esc(v.score)}/100</h3><b>Fortalezas</b><ul>${(v.strengths||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul><b>Problemas</b><ul>${(v.problems||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul><b>Recomendaciones</b><ul>${(v.recommendations||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul><b>Estructura recomendada</b><ol>${(v.structure||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ol><p>La HV generada en la pestaña Optimización ya usa una sola columna, texto seleccionable y encabezados convencionales.</p></div>`:''}`}
-async function runVis(btn){const a=cur();busy(btn,true,'Evaluando…');
-  try{const v=await ai('visual',{resumeText:S.resumes.find(x=>x.id===a.resumeId).text,facts:a.facts});a.visual=v;await col('analyses').doc(S.sel).update({visual:v});renderVis()}
-  catch(e){toast(e.message,'e')}finally{busy(btn,false)}}
-
-/* ---- Historial ---- */
-const lvl=p=>p==null?'':p>=85?'g':p>=70?'b':p>=50?'o':'r';
-function renderHist(){const q=nz($('#q').value||''),lv=$('#fLv').value,d=$('#fDt').value;
-  const L=S.analyses.filter(a=>(!q||nz((a.jobTitle||'')+' '+(a.company||'')).includes(q))&&(!lv||lvl(a.score)===lv)&&(!d||(a.createdAt?.toDate&&a.createdAt.toDate()>=new Date(d))));
-  $('#histBody').innerHTML=L.map(a=>`<div class="card"><b>${esc(a.jobTitle)}</b> · ${esc(a.company)}<br><small>Candidato: ${esc(a.candidate||'—')}<br>${fmtD(a.createdAt)} · Original: ${esc(a.resumeName)}<br>Optimizada: ${esc(a.optName||'no generada')}</small>
-  <p>${a.score==null?'<span class="badge b-na">Sin puntaje</span>':`<span class="badge" style="background:${color(a.score)}">${a.score}% · ${label(a.score)}</span>`}</p>
-  <div class="row" style="gap:6px"><button class="btn sm" data-act="open" data-id="${a.id}">Ver</button><button class="btn sm sec" data-act="dlO" data-id="${a.id}">Original</button>${a.optDoc?`<button class="btn sm sec" data-act="dlP" data-id="${a.id}">Optimizada</button>`:''}<button class="btn sm sec" data-act="reuse" data-id="${a.id}">Otra vacante</button><button class="btn sm sec" data-act="cmp" data-id="${a.id}">Comparar</button><button class="btn sm red" data-act="del" data-id="${a.id}">Eliminar</button></div></div>`).join('')||'<p>No hay análisis que coincidan.</p>'}
-['q','fLv','fDt'].forEach(i=>$('#'+i).addEventListener('input',renderHist));
-/* Originales: se guardan solo en este navegador (IndexedDB); no hay Firebase Storage porque exige plan de pago. */
-const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open('cvmatch',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
-const idbTx=async(m,fn)=>{const d=await idb();return new Promise((ok,no)=>{const q=fn(d.transaction('f',m).objectStore('f'));q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})};
-const idbPut=(k,v)=>idbTx('readwrite',s=>s.put(v,k)),idbGet=k=>idbTx('readonly',s=>s.get(k)),idbDel=k=>idbTx('readwrite',s=>s.delete(k)),idbClear=()=>idbTx('readwrite',s=>s.clear());
-async function delAnalysis(id){const a=S.analyses.find(x=>x.id===id);
-  await col('analyses').doc(id).delete();await col('jobs').doc(a.jobId).delete().catch(()=>{});
-  if(!S.analyses.some(x=>x.id!==id&&x.resumeId===a.resumeId)){await idbDel(a.resumeId);await col('resumes').doc(a.resumeId).delete()} // borra el original si ya no lo usa otro análisis
-  if(S.sel===id)S.sel=null}
-
-/* ===================== ACCIONES ===================== */
-const ACT={
-  toggleAuth,logout:()=>auth.signOut(),goNuevo:()=>go('nuevo'),goOpt:()=>go('opt'),
-  pickCV:()=>$('#fileCV').click(),pickJob:()=>$('#fileJob').click(),
-  extractReqs:b=>extractReqs(b),analyze:b=>analyze(b),genOpt:b=>genOpt(b),build:b=>build(b),buildPdf:b=>buildPdf(b),runVis:b=>runVis(b),
-  sug:(b,d)=>sug(+d.i,d.v),editS:(b,d)=>editS(+d.i),confirmS:(b,d)=>{cur().suggestions[+d.i].confirmed=b.checked;persistSug().catch(()=>{})},
-  open:(b,d)=>{S.sel=d.id;renderAll();go('res')},
-  dlO:async(b,d)=>{try{const a=S.analyses.find(x=>x.id===d.id),f=await idbGet(a.resumeId);if(!f)throw new Error('El original solo se guarda en el dispositivo donde lo cargaste y no está disponible aquí.');dl(f,a.resumeName)}catch(e){toast(e.message,'e')}},
-  dlP:async(b,d)=>{try{const a=S.analyses.find(x=>x.id===d.id);dl(await buildBlob(a.optDoc),a.optName)}catch(e){toast(e.message,'e')}}, // se regenera desde el contenido aprobado guardado
-  reuse:(b,d)=>{const a=S.analyses.find(x=>x.id===d.id),r=S.resumes.find(x=>x.id===a.resumeId);S.cur={resumeId:a.resumeId,path:a.resumePath,name:a.resumeName,facts:a.facts};
-    $('#cvText').value=r?.text||'';$('#cvInfo').classList.remove('hide');$('#cvInfo').textContent=`HV guardada: ${a.resumeName}. Ingresa la nueva vacante.`;['jTitle','jCo','jLoc','jText'].forEach(i=>$('#'+i).value='');$('#reqCard').classList.add('hide');go('nuevo')},
-  del:async(b,d)=>{if(await confirmDlg('¿Eliminar este análisis y sus documentos? No se puede deshacer.'))try{await delAnalysis(d.id);toast('Eliminado.','s')}catch(e){toast(e.message,'e')}},
-  cmp:(b,d)=>{const a=S.analyses.find(x=>x.id===d.id),o=S.analyses.filter(x=>x.resumeId===a.resumeId&&x.id!==a.id);
-    $('#cmp').innerHTML=`<div class="card"><h3>Comparación de la misma HV frente a distintas vacantes</h3>${[a,...o].map(x=>`<p>${esc(x.jobTitle)} (${esc(x.company)}) · ${fmtD(x.createdAt)}<div class="bar"><i style="width:${x.score||0}%;background:${color(x.score||0)}"></i></div>${x.score??'—'}%</p>`).join('')}${o.length?'':'<small>Solo hay un análisis con esta HV. Usa «Otra vacante» para añadir otro.</small>'}</div>`},
-  wipe:async()=>{if(!await confirmDlg('Se eliminarán TODAS tus hojas de vida, vacantes, análisis y archivos. ¿Continuar?'))return;
-    try{await idbClear();for(const c of['resumes','jobs','analyses','optimizations']){const s=await col(c).get();await Promise.all(s.docs.map(d=>d.ref.delete()))}toast('Tus datos fueron eliminados.','s')}catch(e){toast(e.message,'e')}}
-};
-renderAll();
 </script>
-<!--
-================== INSTRUCCIONES (sin IA, sin pago) ==================
-1. Firebase: activa Authentication (correo/contraseña) y Firestore; pega firestore.rules en Firestore > Reglas. No uses Storage.
-2. Prueba local: `npx serve .` o `python -m http.server 8000` y abre http://localhost:8000/cvmatch.html
-3. Publicar gratis: arrastra la carpeta (cvmatch.html + _redirects) a app.netlify.com/drop; añade ese dominio en Firebase > Authentication > Dominios autorizados.
-Límites: el análisis es por palabras y reglas (no entiende sinónimos ni reescribe textos); revisa siempre los resultados.
--->
+<script>
+/* ===== core.js ===== */
+/* CVMatch · núcleo de lógica pura (sin DOM). Funciona en el navegador (window.CVCore) y en Node (require). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.CVCore = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const nz = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[“”«»"']/g, '').replace(/[‐-―]/g, '-').replace(/\s+/g, ' ').trim();
+  const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /** Mismo criterio de numeración que el backend: líneas no vacías, espacios colapsados. */
+  function numberLines(text) {
+    const lines = String(text ?? '').split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    return { lines, numbered: lines.map((l, i) => `[L${i + 1}] ${l}`).join('\n') };
+  }
+
+  const WORD = /[a-z0-9+#]{3,}/g;
+  const words = (t) => nz(t).match(WORD) || [];
+  function quoteInText(quote, text) {
+    const q = nz(quote).replace(/[•·▪◦*]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (q.length < 3) return false;
+    const T = nz(text).replace(/[•·▪◦*]/g, ' ').replace(/\s+/g, ' ');
+    if (T.includes(q)) return true;
+    const qw = words(q);
+    if (qw.length < 3) return false;
+    const tw = new Set(words(T));
+    return qw.filter((w) => tw.has(w)).length / qw.length >= 0.85;
+  }
+
+  /* ---------- Secciones de la HV (heurística universal por encabezados; solo para ubicar evidencias) ---------- */
+  const HEAD = [
+    ['Formación complementaria', /complementari|cursos|capacitaci|seminario|talleres|diplomado/],
+    ['Certificaciones', /certificaci|licencias|acreditaci/],
+    ['Habilidades / conocimientos', /habilidades|conocimientos|skills|competencias tecnicas|aptitudes tecnicas/],
+    ['Competencias', /competencias|aptitudes|fortalezas|soft skills/],
+    ['Idiomas', /idioma|lengua|languages/],
+    ['Herramientas', /herramientas|software|programas|tecnologias/],
+    ['Logros', /logros|reconocimientos|premios|distinciones/],
+    ['Proyectos y publicaciones', /proyectos|publicaciones|investigaci|voluntariado/],
+    ['Referencias', /referencias/],
+    ['Perfil', /perfil|resumen|objetivo|sobre mi|presentacion|summary/],
+    ['Experiencia', /experiencia|trayectoria|historial laboral|experience|empleo/],
+    ['Formación académica', /formacion|educacion|estudios|academic|education/],
+  ];
+  function headName(line) {
+    const t = line.trim();
+    if (!t || /^[•·▪*\-–]/.test(t) || /[@\d]/.test(t) || /\.\s*$/.test(t)) return null;
+    const l = t.replace(/[:\-–—_=*#|]+/g, ' ').trim();
+    const w = l.split(/\s+/).length;
+    if (l.length < 3 || l.length > 45 || w > 5) return null;
+    const n = nz(l);
+    for (const [k, re] of HEAD) if (re.test(n)) return k;
+    return null;
+  }
+  /** Devuelve [{name, heading, start, end}] con líneas 1-indexadas; la primera sección es "Encabezado". */
+  function detectSections(text) {
+    const { lines } = numberLines(text);
+    const out = [{ name: 'Encabezado', heading: '', start: 1, end: 0 }];
+    lines.forEach((l, i) => {
+      const h = headName(l);
+      if (h) { out[out.length - 1].end = i; out.push({ name: h, heading: l, start: i + 1, end: 0 }); }
+    });
+    out[out.length - 1].end = lines.length;
+    return out.filter((s) => s.end >= s.start);
+  }
+  function sectionOfLine(sections, n) {
+    const s = sections.find((x) => n >= x.start && n <= x.end);
+    return s ? s.name : '';
+  }
+
+  /* ---------- Años de experiencia a partir de rangos de fechas (verificación cruzada, no decide estados) ---------- */
+  function yearsOf(t, now = new Date()) {
+    const cur = now.getFullYear() * 12 + now.getMonth();
+    const MES = { ene: 1, jan: 1, feb: 2, mar: 3, abr: 4, apr: 4, may: 5, jun: 6, jul: 7, ago: 8, aug: 8, sep: 9, set: 9, oct: 10, nov: 11, dic: 12, dec: 12 };
+    const D = '(?:(?:ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic|jan|apr|aug|dec)[a-z]*\\.?\\s*(?:de(?:l)?\\s*)?|\\d{1,2}[\\/\\-.])?(?:19|20)\\d{2}';
+    const RG = new RegExp('(' + D + ')\\s*(?:-|a|hasta|al|to)\\s*(' + D + '|presente|actualidad|actual|hoy|la fecha|present|current)', 'g');
+    const pd = (s) => {
+      if (/presente|actual|hoy|fecha|present|current/.test(s)) return cur;
+      const m = s.match(/(?:([a-z]{3})[a-z]*\.?\s*(?:de(?:l)?\s*)?|(\d{1,2})[/\-.])?(\d{4})/);
+      return +m[3] * 12 + (m[1] ? (MES[m[1]] || 1) - 1 : m[2] ? +m[2] - 1 : 0);
+    };
+    const T = nz(t).replace(/[–—]/g, '-');
+    const iv = [];
+    let m;
+    while ((m = RG.exec(T))) { const a = pd(m[1]); const b = pd(m[2]); if (b >= a && b - a < 600) iv.push([a, b + 1]); }
+    iv.sort((x, y) => x[0] - y[0]);
+    let tot = 0, end = -1, s0 = 0;
+    iv.forEach(([a, b]) => { if (a > end) { if (end >= 0) tot += end - s0; s0 = a; end = b; } else end = Math.max(end, b); });
+    if (end >= 0) tot += end - s0;
+    return { years: +(tot / 12).toFixed(1), ranges: iv.length };
+  }
+
+  /* ---------- Verificación local de evidencias (defensa adicional a la del backend) ---------- */
+  function verifyItems(items, resumeText) {
+    return items.map((i) => {
+      const ev = (i.evidence || []).filter((e) => quoteInText(e.quote, resumeText));
+      if ((i.status === 'cumple' || i.status === 'parcial') && !ev.length) {
+        return { ...i, evidence: [], status: 'no_evidencia', evidenceQuality: 'ninguna', humanValidation: true, verifiedNote: ((i.verifiedNote || '') + ' La evidencia citada no se encontró en el texto de la HV.').trim() };
+      }
+      return { ...i, evidence: ev };
+    });
+  }
+
+  /* ---------- Puntuación transparente ---------- */
+  const STATUS_VAL = { cumple: 1, parcial: 0.5, no_evidencia: 0 };
+  const QUALITY_VAL = { directa: 1, indirecta: 0.6, inferida: 0.3, ninguna: 0 };
+  /** Peso = (obligatorio 3 | deseable 1) × importancia para el cargo (1–3, asignada al interpretar la vacante y editable). */
+  const weightOf = (r) => (r.type === 'obligatorio' ? 3 : 1) * (Number(r.importance) || 2);
+
+  function computeMetrics(reqs, items) {
+    const byId = new Map(items.map((i) => [i.id, i]));
+    const rows = reqs.filter((r) => r.type !== 'na').map((r) => ({ r, i: byId.get(r.id) })).filter((x) => x.i && x.i.status !== 'no_aplica');
+    const agg = (list) => {
+      const w = list.reduce((s, x) => s + weightOf(x.r), 0);
+      const v = list.reduce((s, x) => s + weightOf(x.r) * (STATUS_VAL[x.i.status] || 0), 0);
+      return {
+        n: list.length,
+        cumple: list.filter((x) => x.i.status === 'cumple').length,
+        parcial: list.filter((x) => x.i.status === 'parcial').length,
+        no: list.filter((x) => x.i.status === 'no_evidencia').length,
+        pct: w ? Math.round((v / w) * 100) : null,
+      };
+    };
+    const mand = agg(rows.filter((x) => x.r.type === 'obligatorio'));
+    const des = agg(rows.filter((x) => x.r.type === 'deseable'));
+    const global = agg(rows);
+    const cats = {};
+    rows.forEach((x) => { (cats[x.r.category] ||= []).push(x); });
+    const byCategory = Object.entries(cats).map(([cat, list]) => ({ category: cat, ...agg(list) })).sort((a, b) => b.n - a.n);
+    const evaluated = rows.filter((x) => x.i.status !== 'no_evidencia');
+    const q = evaluated.length ? Math.round((evaluated.reduce((s, x) => s + (QUALITY_VAL[x.i.evidenceQuality] ?? 0), 0) / evaluated.length) * 100) : null;
+    const excluded = reqs.length - rows.length;
+    return {
+      global: global.pct,
+      mandatory: mand,
+      desirable: des,
+      evidenceQuality: q,
+      humanValidation: items.filter((i) => i.humanValidation).length,
+      byCategory,
+      excluded,
+      mandatoryMissing: rows.filter((x) => x.r.type === 'obligatorio' && x.i.status === 'no_evidencia').map((x) => x.r.id),
+    };
+  }
+  const level = (p) => (p == null ? 'Sin puntaje' : p >= 85 ? 'Coincidencia alta' : p >= 70 ? 'Coincidencia favorable con ajustes' : p >= 50 ? 'Coincidencia parcial' : 'Coincidencia baja');
+  const color = (p) => (p == null ? '#7a8497' : p >= 85 ? '#1f8a4c' : p >= 70 ? '#2563b0' : p >= 50 ? '#b35f12' : '#c62f3a');
+
+  /* ---------- Documento optimizado ---------- */
+  const PLACEHOLDER = /\[COMPLETAR[^\]]*\]/i;
+
+  /**
+   * Compone la HV final a partir de la propuesta y las decisiones del usuario.
+   * Cambio aceptado → texto propuesto (o editado). Rechazado o pendiente → texto original. Eliminación aceptada → se omite.
+   */
+  function composeDocument(opt, decisions = {}) {
+    const ch = new Map((opt.changes || []).map((c) => [c.id, c]));
+    const pick = (changeId, fallback) => {
+      if (!changeId || !ch.has(changeId)) return fallback;
+      const c = ch.get(changeId);
+      const d = decisions[changeId] || {};
+      return d.state === 'ok' ? (d.text != null ? d.text : c.proposed) : c.original;
+    };
+    const clean = (t) => String(t || '').replace(/^\s*[•·▪◦*\-–]\s+/, '').trim();
+    let sections = (opt.sections || []).map((s) => ({
+      heading: s.heading,
+      originalOrder: s.originalOrder,
+      blocks: s.blocks.map((b) => ({ kind: b.kind, text: clean(pick(b.changeId, b.text)) })).filter((b) => b.text),
+    })).filter((s) => s.blocks.length);
+    if (opt.sectionOrderChange && decisions.__order && decisions.__order.state === 'no') {
+      sections = sections.map((s, i) => ({ s, k: s.originalOrder ?? 1000 + i })).sort((a, b) => a.k - b.k).map((x) => x.s);
+    }
+    const hl = opt.header?.headline || {};
+    return {
+      name: opt.header?.name || '',
+      contact: opt.header?.contact || [],
+      headline: clean(pick(hl.changeId, hl.text)),
+      sections: sections.map(({ heading, blocks }) => ({ heading, blocks })),
+    };
+  }
+  function docToText(doc) {
+    return [doc.name, (doc.contact || []).join(' | '), doc.headline, ...doc.sections.flatMap((s) => [s.heading.toUpperCase(), ...s.blocks.map((b) => (b.kind === 'bullet' ? '• ' : '') + b.text)])].filter(Boolean).join('\n');
+  }
+  function pendingMarkers(doc) {
+    const out = [];
+    const chk = (t, where) => { const m = String(t || '').match(PLACEHOLDER); if (m) out.push({ where, marker: m[0] }); };
+    chk(doc.headline, 'Título del perfil');
+    doc.sections.forEach((s) => s.blocks.forEach((b) => chk(b.text, s.heading)));
+    return out;
+  }
+  /** Líneas del original cuyo contenido significativo no aparece en la versión final (posible pérdida de información). */
+  function coverage(originalText, doc) {
+    const finalSet = new Set(words(docToText(doc)));
+    return numberLines(originalText).lines.map((l, i) => ({ line: i + 1, text: l, w: [...new Set(words(l))] }))
+      .filter((x) => x.w.length >= 3)
+      .map((x) => ({ ...x, ratio: x.w.filter((w) => finalSet.has(w)).length / x.w.length }))
+      .filter((x) => x.ratio < 0.5)
+      .map(({ line, text, ratio }) => ({ line, text, ratio: Math.round(ratio * 100) }));
+  }
+  /** Diferencias por líneas (LCS) para comparar original y optimizada. */
+  function lineDiff(a, b) {
+    const n = a.length, m = b.length;
+    const A = a.map(nz), B = b.map(nz);
+    const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    const out = [];
+    let i = 0, j = 0;
+    while (i < n && j < m) {
+      if (A[i] === B[j]) { out.push({ op: '=', a: a[i++], b: b[j++] }); }
+      else if (dp[i + 1][j] >= dp[i][j + 1]) out.push({ op: '-', a: a[i++] });
+      else out.push({ op: '+', b: b[j++] });
+    }
+    while (i < n) out.push({ op: '-', a: a[i++] });
+    while (j < m) out.push({ op: '+', b: b[j++] });
+    return out;
+  }
+  const hashText = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+
+  return { nz, esc, numberLines, quoteInText, detectSections, sectionOfLine, yearsOf, verifyItems, computeMetrics, weightOf, level, color, composeDocument, docToText, pendingMarkers, coverage, lineDiff, hashText, PLACEHOLDER };
+});
+
+</script>
+<script>
+/* ===== export.js ===== */
+/* CVMatch · generación de DOCX y PDF. Recibe las bibliotecas por inyección y comprueba que existan
+   (así un fallo de carga da un mensaje claro en vez de "docx is not defined"). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.CVExport = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  // Caracteres fuera de WinAnsi (fuentes estándar de PDF) se sustituyen para evitar símbolos corruptos.
+  const WIN = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
+  const MAP = { '→': '->', '←': '<-', '≈': '~', '≥': '>=', '≤': '<=', '✓': '', '✔': '', '●': '•', '▪': '•', '◦': '•', '·': '·', ' ': ' ', ' ': ' ', '​': '' };
+  const pdfSafe = (s) => String(s ?? '').split('').map((c) => (c.charCodeAt(0) < 256 || WIN.includes(c) ? c : MAP[c] ?? '')).join('');
+
+  function create(libs) {
+    const need = (name) => {
+      if (!libs[name]) throw new Error(`No se cargó la biblioteca «${name}». Revisa tu conexión a internet o el bloqueo de scripts y recarga la página.`);
+      return libs[name];
+    };
+
+    /* ===================== DOCX ===================== */
+    async function buildDocx(doc, { asBuffer = false } = {}) {
+      const D = need('docx');
+      if (!D.Document || !D.Packer || !D.Paragraph) throw new Error('La biblioteca DOCX cargada no es compatible (se esperaba docx v8).');
+      const F = 'Calibri';
+      const run = (text, o = {}) => new D.TextRun({ text, font: F, size: o.size || 21, bold: !!o.bold, italics: !!o.italics, color: o.color });
+      const children = [
+        new D.Paragraph({ spacing: { after: 40 }, children: [run(doc.name || '', { size: 34, bold: true, color: '12294D' })] }),
+      ];
+      if (doc.contact?.length) children.push(new D.Paragraph({ spacing: { after: 60 }, children: [run(doc.contact.join(' | '), { size: 19 })] }));
+      if (doc.headline) children.push(new D.Paragraph({ spacing: { after: 120 }, children: [run(doc.headline, { size: 23, bold: true, color: '1D3F73' })] }));
+      doc.sections.forEach((s) => {
+        children.push(new D.Paragraph({
+          heading: D.HeadingLevel.HEADING_1,
+          keepNext: true,
+          spacing: { before: 220, after: 80 },
+          border: { bottom: { style: D.BorderStyle.SINGLE, size: 6, color: '9FB0CF', space: 2 } },
+          children: [run(s.heading.toUpperCase(), { size: 23, bold: true, color: '12294D' })],
+        }));
+        s.blocks.forEach((b, i) => {
+          const nextIsChild = s.blocks[i + 1] && s.blocks[i + 1].kind !== 'entry';
+          if (b.kind === 'bullet') children.push(new D.Paragraph({ bullet: { level: 0 }, spacing: { after: 40 }, children: [run(b.text)] }));
+          else if (b.kind === 'entry') children.push(new D.Paragraph({ keepNext: nextIsChild, spacing: { before: 100, after: 20 }, children: [run(b.text, { bold: true })] }));
+          else if (b.kind === 'subentry') children.push(new D.Paragraph({ keepNext: nextIsChild, spacing: { after: 30 }, children: [run(b.text, { italics: true })] }));
+          else children.push(new D.Paragraph({ spacing: { after: 80 }, alignment: D.AlignmentType.LEFT, children: [run(b.text)] }));
+        });
+      });
+      const document = new D.Document({
+        creator: 'CVMatch',
+        title: `Hoja de vida - ${doc.name || ''}`,
+        styles: {
+          default: { document: { run: { font: F, size: 21 } } },
+          paragraphStyles: [{ id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: F, size: 23, bold: true, color: '12294D' } }],
+        },
+        sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 } } }, children }],
+      });
+      return asBuffer ? D.Packer.toBuffer(document) : D.Packer.toBlob(document);
+    }
+
+    /* ===================== PDF: utilidades de maquetación ===================== */
+    function writer(opts = {}) {
+      const { jsPDF } = { jsPDF: need('jsPDF') };
+      const d = new jsPDF({ unit: 'mm', format: 'a4' });
+      const M = opts.margin || 20, W = 210 - 2 * M, BOTTOM = 297 - M;
+      let y = M;
+      const lh = (sz) => sz * 0.3528 * 1.32;
+      const setF = (sz, b, it) => { d.setFont('helvetica', b && it ? 'bolditalic' : b ? 'bold' : it ? 'italic' : 'normal'); d.setFontSize(sz); };
+      const ensure = (h) => { if (y + h > BOTTOM) { d.addPage(); y = M; return true; } return false; };
+      const lines = (t, sz, w, b, it) => { setF(sz, b, it); return d.splitTextToSize(pdfSafe(t), w); };
+      const W_ = {
+        doc: d, M, W,
+        get y() { return y; }, set y(v) { y = v; },
+        ensure,
+        space(mm) { y += mm; },
+        text(t, { size = 10.5, bold = false, italic = false, indent = 0, color = [27, 36, 51], keep = 0, after = 1.2 } = {}) {
+          const ls = lines(t, size, W - indent, bold, italic);
+          ensure(lh(size) * Math.min(ls.length, 2) + keep);
+          d.setTextColor(...color);
+          ls.forEach((l) => { if (ensure(lh(size))) setF(size, bold, italic); d.text(l, M + indent, y + lh(size) * 0.8); y += lh(size); });
+          y += after;
+        },
+        bullet(t, { size = 10.5, indent = 0 } = {}) {
+          const ls = lines(t, size, W - indent - 5);
+          ensure(lh(size) * Math.min(ls.length, 2));
+          d.setTextColor(27, 36, 51);
+          ls.forEach((l, i) => { if (ensure(lh(size))) setF(size); if (i === 0) d.text('•', M + indent + 1, y + lh(size) * 0.8); d.text(l, M + indent + 5, y + lh(size) * 0.8); y += lh(size); });
+          y += 0.8;
+        },
+        heading(t, { size = 12.5, rule = true, keep = 12 } = {}) {
+          ensure(lh(size) + 3 + keep); // mantiene el título con el contenido siguiente
+          y += 3;
+          setF(size, true);
+          d.setTextColor(18, 41, 77);
+          d.text(pdfSafe(t), M, y + lh(size) * 0.8);
+          y += lh(size) + 0.8;
+          if (rule) { d.setDrawColor(159, 176, 207); d.setLineWidth(0.3); d.line(M, y, M + W, y); y += 2.2; }
+        },
+        table(head, rows, widths, { size = 8.5 } = {}) {
+          const tot = widths.reduce((a, b) => a + b, 0);
+          const ws = widths.map((w) => (w / tot) * W);
+          const drawRow = (cells, isHead) => {
+            const cl = cells.map((c, i) => lines(String(c ?? ''), size, ws[i] - 2, isHead));
+            const h = Math.max(...cl.map((l) => l.length)) * lh(size) + 2;
+            if (ensure(h) && !isHead) drawRow(head, true);
+            if (isHead) { d.setFillColor(238, 242, 249); d.rect(M, y, W, h, 'F'); }
+            let x = M;
+            cl.forEach((l, i) => { setF(size, isHead); d.setTextColor(isHead ? 18 : 27, isHead ? 41 : 36, isHead ? 77 : 51); l.forEach((s, k) => d.text(s, x + 1, y + 1 + lh(size) * (k + 0.8))); x += ws[i]; });
+            y += h;
+            d.setDrawColor(221, 227, 238); d.setLineWidth(0.2); d.line(M, y, M + W, y);
+          };
+          drawRow(head, true);
+          rows.forEach((r) => drawRow(r, false));
+          y += 3;
+        },
+        footer(label) {
+          const n = d.getNumberOfPages();
+          for (let i = 1; i <= n; i++) { d.setPage(i); setF(8); d.setTextColor(120, 130, 150); d.text(pdfSafe(`${label} · pág. ${i} de ${n}`), M, 297 - 10); }
+        },
+        out(asBuffer) { return asBuffer ? Buffer.from(d.output('arraybuffer')) : d.output('blob'); },
+      };
+      return W_;
+    }
+
+    /* ===================== HV optimizada en PDF ===================== */
+    function buildPdf(doc, { asBuffer = false } = {}) {
+      const w = writer({ margin: 20 });
+      w.text(doc.name || '', { size: 18, bold: true, color: [18, 41, 77], after: 0.5 });
+      if (doc.contact?.length) w.text(doc.contact.join(' | '), { size: 9.5, after: 1 });
+      if (doc.headline) w.text(doc.headline, { size: 11.5, bold: true, color: [29, 63, 115], after: 1 });
+      doc.sections.forEach((s) => {
+        w.heading(s.heading.toUpperCase());
+        s.blocks.forEach((b) => {
+          if (b.kind === 'bullet') w.bullet(b.text);
+          else if (b.kind === 'entry') { w.space(1); w.text(b.text, { bold: true, keep: 6, after: 0.6 }); }
+          else if (b.kind === 'subentry') w.text(b.text, { italic: true, after: 0.8 });
+          else w.text(b.text, { after: 1.6 });
+        });
+      });
+      return w.out(asBuffer);
+    }
+
+    /* ===================== Informe ATS ===================== */
+    const ST = { cumple: 'Cumple', parcial: 'Cumple parcialmente', no_evidencia: 'No se evidencia', no_aplica: 'No aplica' };
+    function atsReport(a, m, { asBuffer = false } = {}) {
+      const w = writer({ margin: 16 });
+      w.text('Informe de análisis ATS · CVMatch', { size: 16, bold: true, color: [18, 41, 77] });
+      w.text(`Vacante: ${a.jobTitle || 'sin cargo'}${a.company ? ' · ' + a.company : ''}`, { size: 10 });
+      w.text(`Hoja de vida: ${a.resumeName || ''} · Fecha: ${a.dateLabel || ''}`, { size: 10 });
+      w.heading('Resultados');
+      w.table(['Indicador', 'Valor'], [
+        ['Coincidencia ponderada global', m.global == null ? '—' : m.global + ' %'],
+        ['Requisitos obligatorios', `${m.mandatory.cumple} cumplen, ${m.mandatory.parcial} parciales, ${m.mandatory.no} sin evidencia de ${m.mandatory.n} (${m.mandatory.pct ?? '—'} % ponderado)`],
+        ['Requisitos deseables', `${m.desirable.cumple} cumplen, ${m.desirable.parcial} parciales, ${m.desirable.no} sin evidencia de ${m.desirable.n} (${m.desirable.pct ?? '—'} % ponderado)`],
+        ['Calidad de la evidencia', m.evidenceQuality == null ? '—' : m.evidenceQuality + ' %'],
+        ['Requisitos que requieren validación humana', String(m.humanValidation)],
+      ], [45, 55]);
+      w.text('Cálculo: cada requisito pesa (3 si es obligatorio, 1 si es deseable) × su importancia para el cargo (1–3). Cumple = 1; Cumple parcialmente = 0,5; No se evidencia = 0; No aplica se excluye. Es un indicador orientativo: no es una probabilidad de contratación ni garantiza superar el ATS de una empresa.', { size: 8.5, italic: true });
+      if (a.summary) { w.heading('Diagnóstico'); w.text(a.summary, { size: 9.5 }); }
+      if (a.strengths?.length) { w.heading('Fortalezas'); a.strengths.forEach((s) => w.bullet(s.text, { size: 9.5 })); }
+      if (a.gaps?.length) { w.heading('Brechas'); a.gaps.forEach((s) => w.bullet(s.text, { size: 9.5 })); }
+      w.heading('Evaluación por requisito');
+      const byId = new Map(a.items.map((i) => [i.id, i]));
+      w.table(['Requisito', 'Clasif.', 'Estado', 'Evidencia', 'Justificación', 'Falta / recomendación'],
+        a.reqs.map((r) => {
+          const i = byId.get(r.id) || {};
+          return [r.text, `${r.type === 'na' ? 'No aplica' : r.type}\n${r.category}\nimp. ${r.importance || '-'}`, (ST[i.status] || '—') + (i.humanValidation ? '\n(validar)' : ''),
+            (i.evidence || []).map((e) => `"${e.quote}"${e.line ? ` (L${e.line}${e.section ? ', ' + e.section : ''})` : ''}`).join('\n') || '—',
+            [i.justification, i.equivalence ? `Equivalencia: ${i.equivalence.jobTerm} ≈ ${i.equivalence.cvTerm}. ${i.equivalence.rationale}` : '', i.verifiedNote].filter(Boolean).join('\n'),
+            [i.missing && 'Falta: ' + i.missing, i.recommendation && 'Recomendación: ' + i.recommendation].filter(Boolean).join('\n') || '—'];
+        }), [22, 12, 11, 22, 23, 20], { size: 7.5 });
+      if (a.keywords) {
+        w.heading('Palabras clave');
+        w.text('Presentes: ' + (a.keywords.present || []).join(', '), { size: 9 });
+        w.text('Ausentes: ' + (a.keywords.missing || []).join(', '), { size: 9 });
+        if (a.keywords.equivalent?.length) w.text('Equivalentes: ' + a.keywords.equivalent.map((e) => `${e.job} ≈ ${e.cv}`).join('; '), { size: 9 });
+      }
+      w.footer('Informe ATS · CVMatch');
+      return w.out(asBuffer);
+    }
+
+    /* ===================== Informe visual ===================== */
+    function visualReport(a, { asBuffer = false } = {}) {
+      const w = writer({ margin: 16 });
+      w.text('Informe de presentación visual · CVMatch', { size: 16, bold: true, color: [18, 41, 77] });
+      w.text(`Hoja de vida: ${a.resumeName || ''} · Vacante: ${a.jobTitle || ''}`, { size: 10 });
+      [['original', 'Documento original'], ['optimized', 'Versión optimizada']].forEach(([k, title]) => {
+        const v = a.visual?.[k];
+        if (!v) return;
+        w.heading(`${title}: ${v.score}/100`);
+        w.text(`Método de inspección: ${v.renderMethod} · ${v.pages} de ${v.totalPages} página(s) renderizada(s).`, { size: 8.5, italic: true });
+        if (v.summary) w.text(v.summary, { size: 9.5 });
+        if (v.strengths?.length) { w.text('Fortalezas', { bold: true, size: 10 }); v.strengths.forEach((s) => w.bullet(s, { size: 9.5 })); }
+        if (v.problems?.length) {
+          w.text('Problemas detectados', { bold: true, size: 10 });
+          w.table(['Problema', 'Ubicación', 'Tipo', 'Impacto legib./ATS', 'Prioridad', 'Recomendación'],
+            v.problems.map((p) => [p.issue, p.location, p.category, `${p.legibilityImpact} / ${p.atsImpact}`, p.priority, p.recommendation]), [26, 14, 10, 13, 9, 28], { size: 7.5 });
+        }
+        if (v.aspects?.length) w.table(['Aspecto', 'Valoración', 'Detalle'], v.aspects.map((x) => [x.aspect, x.rating, x.assessment]), [22, 12, 66], { size: 7.5 });
+        if (v.notEvaluable?.length) { w.text('No evaluable', { bold: true, size: 10 }); v.notEvaluable.forEach((x) => w.bullet(`${x.aspect}: ${x.reason}`, { size: 9 })); }
+      });
+      w.footer('Informe visual · CVMatch');
+      return w.out(asBuffer);
+    }
+
+    return { buildDocx, buildPdf, atsReport, visualReport };
+  }
+
+  return { create, pdfSafe };
+});
+
+</script>
+<script>
+/* ===== render.js ===== */
+/* CVMatch · renderizado real de páginas (PDF con pdf.js; DOCX con docx-preview + html2canvas)
+   y métricas medidas sobre los píxeles. Solo navegador. */
+(function (root) {
+  'use strict';
+
+  /** Métricas de una página a partir de su imagen. pageWidthCm convierte píxeles en centímetros. */
+  function pixelMetrics(canvas, pageWidthCm = 21) {
+    const W = 420, H = Math.round((canvas.height / canvas.width) * W);
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(canvas, 0, 0, W, H);
+    const px = g.getImageData(0, 0, W, H).data;
+    const ink = new Uint8Array(W * H);
+    let inkN = 0, colorN = 0, darkN = 0;
+    const hist = new Map();
+    for (let i = 0, p = 0; i < px.length; i += 4, p++) {
+      const r = px[i], gg = px[i + 1], b = px[i + 2];
+      const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+      const lum = 0.2126 * r + 0.7152 * gg + 0.0722 * b;
+      const sat = mx === 0 ? 0 : (mx - mn) / mx;
+      if (lum < 235 || sat > 0.18) { ink[p] = 1; inkN++; }
+      if (lum < 80) darkN++;
+      if (sat > 0.25 && mx > 40) {
+        colorN++;
+        const key = `${r >> 5},${gg >> 5},${b >> 5}`;
+        hist.set(key, (hist.get(key) || 0) + 1);
+      }
+    }
+    const rowInk = new Uint32Array(H), colInk = new Uint32Array(W);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (ink[y * W + x]) { rowInk[y]++; colInk[x]++; }
+    const first = (a, thr) => a.findIndex((v) => v > thr);
+    const last = (a, thr) => { for (let i = a.length - 1; i >= 0; i--) if (a[i] > thr) return i; return -1; };
+    const top = first(rowInk, 1), bottom = last(rowInk, 1), left = first(colInk, 1), right = last(colInk, 1);
+    const cmPerPx = pageWidthCm / W;
+    // Canal vertical en blanco en la zona central → posible diseño de varias columnas.
+    let gutter = null;
+    if (top >= 0 && bottom > top) {
+      const rows = bottom - top;
+      let run = 0, best = { len: 0, at: 0 };
+      for (let x = Math.round(W * 0.22); x < Math.round(W * 0.78); x++) {
+        let cnt = 0; for (let y = top; y <= bottom; y++) if (ink[y * W + x]) cnt++;
+        if (cnt / rows < 0.004) { run++; if (run > best.len) best = { len: run, at: x - run / 2 }; } else run = 0;
+      }
+      const leftInk = colInk.slice(0, Math.max(1, best.at)).reduce((a, b) => a + b, 0);
+      const rightInk = colInk.slice(best.at).reduce((a, b) => a + b, 0);
+      if (best.len >= W * 0.015 && leftInk > inkN * 0.12 && rightInk > inkN * 0.12) gutter = Math.round((best.at / W) * 100);
+    }
+    const dominant = [...hist.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4)
+      .filter(([, n]) => n / (W * H) > 0.001)
+      .map(([k]) => '#' + k.split(',').map((v) => ((+v << 5) + 16).toString(16).padStart(2, '0')).join(''));
+    const r1 = (v) => Math.round(v * 10) / 10;
+    return {
+      coberturaTintaPct: r1((inkN / (W * H)) * 100),
+      margenesCm: top < 0 ? null : { superior: r1(top * cmPerPx), inferior: r1((H - 1 - bottom) * cmPerPx), izquierdo: r1(left * cmPerPx), derecho: r1((W - 1 - right) * cmPerPx) },
+      pixelesDeColorPct: r1((colorN / (W * H)) * 100),
+      coloresDominantes: dominant,
+      zonasOscurasPct: r1((darkN / (W * H)) * 100),
+      canalVerticalCentral: gutter == null ? 'no detectado' : `detectado a ~${gutter} % del ancho (posibles columnas)`,
+    };
+  }
+
+  const toJpegB64 = (canvas, maxW = 1100, q = 0.72) => {
+    let src = canvas;
+    if (canvas.width > maxW) {
+      const c = document.createElement('canvas'); c.width = maxW; c.height = Math.round((canvas.height / canvas.width) * maxW);
+      c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height); src = c;
+    }
+    return src.toDataURL('image/jpeg', q).split(',')[1];
+  };
+
+  async function renderPdf(arrayBuffer, maxPages = 3) {
+    if (!root.pdfjsLib) throw new Error('No se cargó pdf.js; no es posible renderizar el PDF.');
+    const pdf = await root.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    const pages = [];
+    for (let i = 1; i <= Math.min(pdf.numPages, maxPages); i++) {
+      const p = await pdf.getPage(i);
+      const vp0 = p.getViewport({ scale: 1 });
+      const vp = p.getViewport({ scale: 1100 / vp0.width });
+      const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      await p.render({ canvasContext: g, viewport: vp }).promise;
+      pages.push({ canvas: c, b64: toJpegB64(c), metrics: { pagina: i, ...pixelMetrics(c, (vp0.width / 72) * 2.54) } });
+    }
+    return { pages, totalPages: pdf.numPages, method: 'renderizado real de páginas PDF (pdf.js)' };
+  }
+
+  async function renderDocx(arrayBuffer, maxPages = 3) {
+    const prev = root.docxPreview;
+    if (!prev?.renderAsync) throw new Error('No se cargó docx-preview; no es posible renderizar el DOCX.');
+    if (!root.html2canvas) throw new Error('No se cargó html2canvas; no es posible capturar el DOCX.');
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:-10000px;top:0;width:900px;background:#fff';
+    document.body.append(host);
+    try {
+      await prev.renderAsync(arrayBuffer, host, null, { inWrapper: false, ignoreLastRenderedPageBreak: false, breakPages: true, experimental: true, renderHeaders: true, renderFooters: true });
+      const secs = [...host.querySelectorAll('section.docx')].slice(0, maxPages);
+      if (!secs.length) throw new Error('docx-preview no produjo páginas.');
+      const pages = [];
+      for (let i = 0; i < secs.length; i++) {
+        const c = await root.html2canvas(secs[i], { backgroundColor: '#ffffff', scale: 1.4, logging: false, useCORS: true });
+        const wcm = (secs[i].getBoundingClientRect().width / 96) * 2.54;
+        pages.push({ canvas: c, b64: toJpegB64(c), metrics: { pagina: i + 1, ...pixelMetrics(c, wcm) } });
+      }
+      return { pages, totalPages: host.querySelectorAll('section.docx').length, method: 'representación aproximada del DOCX en el navegador (docx-preview + html2canvas); la paginación y las fuentes pueden diferir de Word' };
+    } finally {
+      host.remove();
+    }
+  }
+
+  root.CVRender = { renderPdf, renderDocx, pixelMetrics };
+})(self);
+
+</script>
+<script>
+/* ===== app.js ===== */
+/* CVMatch · interfaz, Firebase y flujo de trabajo. La IA se consume SOLO a través del backend (js/config.js → backendUrl). */
+(function () {
+  'use strict';
+  const C = window.CVCore;
+  const CFG = window.CVMATCH_CONFIG || {};
+  const { esc, nz } = C;
+  const POLICY = CFG.policyVersion || '2.0';
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => [...document.querySelectorAll(s)];
+  const toast = (m, k = '') => { const d = document.createElement('div'); d.className = k; d.textContent = m; const T = $('#toast'); T.append(d); while (T.children.length > 3) T.firstChild.remove(); setTimeout(() => d.remove(), k === 'e' ? 9000 : 5000); };
+  const ST = { cumple: ['Cumple', 'b-ok'], parcial: ['Cumple parcialmente', 'b-parcial'], no_evidencia: ['No se evidencia', 'b-no'], no_aplica: ['No aplica', 'b-na'] };
+  const CATS = ['formación', 'experiencia general', 'experiencia específica', 'conocimiento técnico', 'herramienta', 'certificación/licencia', 'competencia profesional', 'competencia comportamental', 'idioma', 'legal/elegibilidad'];
+  const CONSENT = 'Acepto que el texto de mi hoja de vida y de las vacantes —y las imágenes de sus páginas cuando use el análisis visual— se envíen al backend de CVMatch y al proveedor de inteligencia artificial configurado para generar el análisis, y que los resultados y una copia de mi archivo original se guarden en mi cuenta de Firebase hasta que yo los elimine. Puedo borrar todos mis datos en cualquier momento.';
+  const fmtD = (t) => (t?.toDate ? t.toDate().toLocaleDateString('es-CO') : 'ahora');
+  const busy = (b, on, t) => { if (!b) return; b.disabled = on; if (on) { b._t = b.innerHTML; b.innerHTML = '<span class="spin" aria-hidden="true"></span>' + (t || 'Procesando…'); } else if (b._t) b.innerHTML = b._t; };
+  const exp = () => window.CVExport.create({ docx: window.docx, jsPDF: window.jspdf && window.jspdf.jsPDF });
+  const S = { user: null, profile: null, resumes: [], jobs: [], analyses: [], cur: {}, sel: null, unsub: [], editing: null, optView: null, optFilter: { sec: '', st: '' }, thumbs: {} };
+  window.__CVM_STATE = S; // útil para depurar desde la consola
+
+  /* ===================== DIÁLOGO ===================== */
+  function dialog(html, { yes = 'Aceptar', no = 'Cancelar', yesClass = 'btn', noHidden = false } = {}) {
+    return new Promise((r) => {
+      const d = $('#dlg'); $('#dlgMsg').innerHTML = html;
+      const y = $('#dlgYes'), n = $('#dlgNo');
+      y.textContent = yes; y.className = yesClass; n.textContent = no; n.classList.toggle('hide', noHidden);
+      y.onclick = () => { d.close(); r(true); }; n.onclick = () => { d.close(); r(false); }; d.oncancel = () => r(false);
+      d.showModal(); y.focus();
+    });
+  }
+  const confirmDel = (msg) => dialog(`<p>${esc(msg)}</p>`, { yes: 'Eliminar', yesClass: 'btn red' });
+
+  /* ===================== COMPROBACIÓN DE BIBLIOTECAS Y CONFIGURACIÓN ===================== */
+  const LIBS = { pdfjsLib: 'pdf.js', mammoth: 'mammoth', JSZip: 'JSZip', docx: 'docx', jspdf: 'jsPDF', firebase: 'Firebase', docxPreview: 'docx-preview', html2canvas: 'html2canvas' };
+  const missing = Object.entries(LIBS).filter(([g]) => !window[g]).map(([, n]) => n);
+  const cfgProblems = [];
+  if (missing.length) cfgProblems.push(`No se cargaron estas bibliotecas: ${missing.join(', ')}. Revisa tu conexión o si un bloqueador impide los CDN; las funciones que dependen de ellas no estarán disponibles.`);
+  if (!CFG.firebase?.projectId) cfgProblems.push('Firebase no está configurado (js/config.js).');
+  if (!CFG.backendUrl) cfgProblems.push('El backend de IA no está configurado: falta «backendUrl» en js/config.js. Podrás iniciar sesión y consultar el historial, pero no ejecutar análisis (no se generan resultados simulados).');
+  if (cfgProblems.length) { $('#cfgWarn').innerHTML = cfgProblems.map(esc).join('<br>'); $('#cfgWarn').classList.remove('hide'); }
+  if (window.pdfjsLib) window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+  /* ===================== FIREBASE ===================== */
+  const FB_OK = !!(window.firebase && CFG.firebase?.projectId);
+  let auth, db, FV;
+  if (FB_OK) { firebase.initializeApp(CFG.firebase); auth = firebase.auth(); db = firebase.firestore(); FV = firebase.firestore.FieldValue; }
+  else $('#authView').classList.remove('hide');
+  const col = (n) => db.collection('users').doc(S.user.uid).collection(n);
+  const ts = () => FV.serverTimestamp();
+
+  const AUTH_ERR = {
+    'auth/invalid-credential': 'Correo o contraseña incorrectos.', 'auth/wrong-password': 'Correo o contraseña incorrectos.', 'auth/user-not-found': 'Correo o contraseña incorrectos.',
+    'auth/email-already-in-use': 'Ya existe una cuenta con ese correo.', 'auth/weak-password': 'La contraseña es demasiado débil (mínimo 8 caracteres).',
+    'auth/invalid-email': 'El correo no es válido.', 'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos.', 'auth/network-request-failed': 'Sin conexión con Firebase. Revisa tu internet.',
+    'auth/unauthorized-domain': 'Este dominio no está autorizado en Firebase > Authentication > Configuración > Dominios autorizados.',
+    'permission-denied': 'Firestore rechazó la operación (revisa que publicaste firestore.rules).',
+  };
+  const fbMsg = (e) => AUTH_ERR[e?.code] || e?.message || String(e);
+
+  let reg = false;
+  $('#consentText').textContent = CONSENT;
+  $('#authForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!FB_OK) return toast('Configura Firebase en js/config.js.', 'e');
+    const em = $('#em').value.trim(), pw = $('#pw').value;
+    if (!/^\S+@\S+\.\S+$/.test(em)) return toast('Escribe un correo válido.', 'e');
+    if (pw.length < 8) return toast('La contraseña debe tener al menos 8 caracteres.', 'e');
+    const b = $('#authBtn'); busy(b, true, 'Un momento…');
+    try {
+      if (reg) {
+        if (!$('#consent').checked) throw new Error('Debes aceptar el tratamiento de datos para crear la cuenta.');
+        const c = await auth.createUserWithEmailAndPassword(em, pw);
+        await db.collection('users').doc(c.user.uid).set({ email: em, consent: true, policyVersion: POLICY, consentAt: ts() });
+        c.user.sendEmailVerification().catch(() => {});
+      } else await auth.signInWithEmailAndPassword(em, pw);
+    } catch (err) { toast(fbMsg(err), 'e'); } finally { busy(b, false); }
+  });
+  function toggleAuth() { reg = !reg; $('#authTitle').textContent = reg ? 'Crear cuenta' : 'Iniciar sesión'; $('#authBtn').textContent = reg ? 'Registrarme' : 'Entrar'; $('#authToggle').textContent = reg ? 'Ya tengo cuenta' : 'Crear cuenta'; $('#consentRow').classList.toggle('hide', !reg); $('#pw').autocomplete = reg ? 'new-password' : 'current-password'; }
+  async function resetPw() {
+    const em = $('#em').value.trim();
+    if (!/^\S+@\S+\.\S+$/.test(em)) return toast('Escribe tu correo arriba y vuelve a pulsar «¿Olvidaste tu contraseña?».', 'e');
+    try { await auth.sendPasswordResetEmail(em); toast('Si el correo está registrado, recibirás un enlace para restablecer la contraseña.', 's'); } catch (e) { toast(fbMsg(e), 'e'); }
+  }
+
+  if (FB_OK) auth.onAuthStateChanged(async (u) => {
+    S.user = u; S.unsub.forEach((f) => f()); S.unsub = []; S.resumes = []; S.jobs = []; S.analyses = []; S.sel = null; S.cur = {};
+    $('#authView').classList.toggle('hide', !!u); $('#appView').classList.toggle('hide', !u);
+    if (!u) return;
+    $('#userMail').textContent = u.email || '';
+    S.unsub.push(db.collection('users').doc(u.uid).onSnapshot({ includeMetadataChanges: true }, (s) => { S.profile = s.data() || null; setConn(!s.metadata.fromCache); }, () => setConn(false)));
+    [['resumes', 'resumes'], ['jobs', 'jobs'], ['analyses', 'analyses']].forEach(([c, k]) =>
+      S.unsub.push(col(c).orderBy('createdAt', 'desc').onSnapshot((s) => { S[k] = s.docs.map((d) => ({ id: d.id, ...d.data() })); renderAll(); }, (e) => { setConn(false); toast('Error de sincronización: ' + fbMsg(e), 'e'); })));
+    checkBackend();
+    renderAll(); go('dash');
+  });
+  function setConn(ok) { $('#dot').classList.toggle('ok', ok); $('#conn').textContent = ok ? 'Firebase conectado' : 'Problema de conexión'; }
+  addEventListener('offline', () => setConn(false));
+
+  /** Consentimiento v2: la versión anterior decía que no se usaba IA, así que se vuelve a pedir antes de enviar datos. */
+  async function ensureConsent() {
+    if (S.profile?.policyVersion === POLICY && S.profile?.consent) return;
+    const prof = (await db.collection('users').doc(S.user.uid).get()).data();
+    S.profile = prof || null;
+    if (prof?.policyVersion === POLICY && prof?.consent) return;
+    const ok = await dialog(`<h3>Actualización del tratamiento de datos</h3><p>CVMatch ahora usa un servicio de inteligencia artificial para interpretar vacantes, evaluar y optimizar tu hoja de vida.</p><p>${esc(CONSENT)}</p>`, { yes: 'Acepto', no: 'No acepto' });
+    if (!ok) throw new Error('Sin tu autorización no se puede enviar información al servicio de IA.');
+    await db.collection('users').doc(S.user.uid).set({ email: S.user.email, consent: true, policyVersion: POLICY, consentAt: ts() }, { merge: true });
+    S.profile = { ...(S.profile || {}), consent: true, policyVersion: POLICY };
+  }
+
+  /* ===================== CLIENTE DEL BACKEND DE IA ===================== */
+  async function checkBackend() {
+    if (!CFG.backendUrl) { $('#aiState').textContent = 'IA: backend no configurado'; return; }
+    try { const r = await fetch(CFG.backendUrl.replace(/\/$/, '') + '/health'); const j = await r.json(); $('#aiState').textContent = j.ok ? `IA: conectada (${j.provider})` : 'IA: sin respuesta'; }
+    catch { $('#aiState').textContent = 'IA: no se pudo contactar el backend'; }
+  }
+  async function ai(action, payload) {
+    if (!CFG.backendUrl) throw new Error('El backend de IA no está configurado (falta backendUrl en js/config.js). No se generan resultados simulados.');
+    await ensureConsent();
+    const token = await auth.currentUser.getIdToken();
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 240000);
+    let res;
+    try {
+      res = await fetch(CFG.backendUrl.replace(/\/$/, '') + '/v1/' + action, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: JSON.stringify(payload), signal: ctl.signal });
+    } catch (e) {
+      throw new Error(e.name === 'AbortError' ? 'El análisis tardó demasiado (más de 4 minutos). Intenta de nuevo.' : 'No fue posible conectar con el backend de IA. Revisa tu conexión, la URL configurada y que el dominio esté en ALLOWED_ORIGINS.');
+    } finally { clearTimeout(t); }
+    let body = {};
+    try { body = await res.json(); } catch { /* respuesta no JSON */ }
+    if (!res.ok || !body.ok) throw new Error(body.error || `El backend respondió con un error (${res.status}).`);
+    return body.result;
+  }
+
+  /* ===================== NAVEGACIÓN ===================== */
+  function go(t) { $$('main>section').forEach((s) => s.classList.toggle('hide', s.id !== 't-' + t)); $$('.tab[data-tab]').forEach((b) => { b.classList.toggle('on', b.dataset.tab === t); b.setAttribute('aria-current', b.dataset.tab === t ? 'page' : 'false'); }); scrollTo(0, 0); }
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-tab]'); if (t) return go(t.dataset.tab);
+    const a = e.target.closest('[data-act]'); if (a && ACT[a.dataset.act]) { if (a.tagName !== 'INPUT') e.preventDefault(); ACT[a.dataset.act](a, a.dataset); }
+  });
+
+  /* ===================== LECTURA DE ARCHIVOS ===================== */
+  async function validate(f) {
+    if (f.size > 5 * 1024 * 1024) throw new Error('El archivo supera 5 MB.');
+    if (f.size < 200) throw new Error('El archivo está vacío o dañado.');
+    const h = new Uint8Array(await f.slice(0, 4).arrayBuffer());
+    if (/\.pdf$/i.test(f.name) && String.fromCharCode(...h) === '%PDF') return 'pdf';
+    if (/\.docx$/i.test(f.name) && h[0] === 0x50 && h[1] === 0x4b) return 'docx';
+    throw new Error('Solo se aceptan archivos PDF o DOCX válidos (el contenido no coincide con la extensión).');
+  }
+  async function extract(f, kind) {
+    const buf = await f.arrayBuffer();
+    if (kind === 'docx') {
+      if (!window.mammoth) throw new Error('No se cargó mammoth; no es posible leer DOCX.');
+      let r; try { r = await mammoth.extractRawText({ arrayBuffer: buf }); } catch { throw new Error('El DOCX está dañado o protegido y no se pudo leer.'); }
+      const t = r.value.replace(/\n{3,}/g, '\n\n');
+      if (t.replace(/\s/g, '').length < 50) throw new Error('El DOCX no contiene texto legible (¿solo imágenes?).');
+      return t;
+    }
+    if (!window.pdfjsLib) throw new Error('No se cargó pdf.js; no es posible leer PDF.');
+    let pdf; try { pdf = await pdfjsLib.getDocument({ data: buf }).promise; } catch (e) { throw new Error(e?.name === 'PasswordException' ? 'El PDF está protegido con contraseña.' : 'El PDF está dañado y no se pudo leer.'); }
+    let out = '';
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const c = await (await pdf.getPage(i)).getTextContent(); let y = null, xEnd = null;
+      c.items.forEach((it) => {
+        if (!('str' in it)) return;
+        const ny = it.transform[5], x = it.transform[4];
+        if (y !== null && Math.abs(ny - y) > 2) out += '\n'; else if (xEnd !== null && x - xEnd > 1.5) out += ' ';
+        out += it.str; if (it.hasEOL) out += '\n'; y = ny; xEnd = x + (it.width || 0);
+      });
+      out += '\n\n';
+    }
+    if (out.replace(/\s/g, '').length < 50) throw new Error('El PDF no contiene texto seleccionable (parece escaneado). Este sistema no incluye OCR: usa el DOCX original o un PDF exportado desde Word.');
+    return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+  }
+  /** Estructura del archivo detectada en el navegador. */
+  async function inspect(f, kind) {
+    const buf = await f.arrayBuffer();
+    const top = (a) => { const m = {}; a.forEach((x) => (m[x] = (m[x] || 0) + 1)); return Object.entries(m).sort((p, q) => q[1] - p[1])[0]?.[0]; };
+    if (kind === 'docx') {
+      const z = await JSZip.loadAsync(buf), x = await z.file('word/document.xml').async('string'), n = (r) => (x.match(r) || []).length;
+      const hf = []; for (const k of Object.keys(z.files)) if (/word\/(header|footer)\d*\.xml$/.test(k) && (await z.file(k).async('string')).replace(/<[^>]+>/g, '').trim()) hf.push(k);
+      const mg = x.match(/<w:pgMar[^>]*w:left="(\d+)"[^>]*/), mgR = x.match(/<w:pgMar[^>]*w:right="(\d+)"/);
+      const colors = [...new Set([...x.matchAll(/<w:color w:val="([0-9A-Fa-f]{6})"/g)].map((m) => m[1].toUpperCase()).filter((c) => c !== '000000'))];
+      const sizes = [...x.matchAll(/<w:sz w:val="(\d+)"/g)].map((m) => m[1] / 2);
+      return JSON.parse(JSON.stringify({ formato: 'DOCX', tablas: n(/<w:tbl>/g), cuadrosDeTexto: n(/<w:txbxContent/g), seccionesConVariasColumnas: n(/<w:cols [^>]*w:num="[2-9]"/g), imagenesOFormas: n(/<w:drawing>/g) + n(/<w:pict>/g), encabezadosOPiesConTexto: hf.length, fuentePrincipal: top([...x.matchAll(/w:ascii="([^"]+)"/g)].map((m) => m[1])) || null, tamanoFuentePrincipalPt: +top(sizes) || null, tamanosDeFuenteDistintos: new Set(sizes).size, coloresDeTexto: colors.slice(0, 8), margenIzquierdoCm: mg ? +(mg[1] / 567).toFixed(1) : null, margenDerechoCm: mgR ? +(mgR[1] / 567).toFixed(1) : null }));
+    }
+    const pdf = await pdfjsLib.getDocument({ data: buf }).promise, sz = [], fo = [];
+    for (let i = 1; i <= Math.min(pdf.numPages, 3); i++) { const c = await (await pdf.getPage(i)).getTextContent(); c.items.forEach((it) => { if (!it.str?.trim()) return; sz.push(Math.round(Math.abs(it.transform[3]))); fo.push((c.styles[it.fontName] || {}).fontFamily || it.fontName); }); }
+    return { formato: 'PDF', paginas: pdf.numPages, fuentePrincipalSegunPdf: top(fo) || null, tamanoFuentePrincipalPt: +top(sz) || null, tamanosDeFuenteDistintos: new Set(sz).size };
+  }
+  async function loadCV(f) {
+    try {
+      const kind = await validate(f);
+      $('#cvInfo').classList.remove('hide'); $('#cvInfo').textContent = `${f.name} · ${kind.toUpperCase()} · ${(f.size / 1024).toFixed(0)} KB — leyendo…`;
+      const text = await extract(f, kind);
+      $('#cvText').value = text;
+      S.cur = { ...S.cur, file: f, kind, name: f.name, resumeId: null, facts: await inspect(f, kind).catch(() => null) };
+      $('#cvInfo').textContent = `${f.name} · ${kind.toUpperCase()} · ${(f.size / 1024).toFixed(0)} KB — texto extraído (${C.numberLines(text).lines.length} líneas). Revísalo antes de analizar.`;
+      $('#cvPrev').innerHTML = kind === 'pdf' ? `<iframe title="Vista previa de la hoja de vida" style="width:100%;height:380px;border:1px solid var(--line);border-radius:8px" src="${URL.createObjectURL(f)}"></iframe>` : '<p class="note">La vista previa visual del DOCX se genera en la pestaña «Presentación visual».</p>';
+      renderSteps();
+    } catch (e) { toast(e.message, 'e'); $('#cvInfo').classList.add('hide'); }
+  }
+  const drop = $('#drop');
+  ['dragover', 'dragenter'].forEach((v) => drop.addEventListener(v, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((v) => drop.addEventListener(v, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', (e) => e.dataTransfer.files[0] && loadCV(e.dataTransfer.files[0]));
+  drop.addEventListener('click', (e) => { if (!e.target.closest('button')) $('#fileCV').click(); });
+  drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#fileCV').click(); } });
+  $('#fileCV').onchange = (e) => { e.target.files[0] && loadCV(e.target.files[0]); e.target.value = ''; };
+  $('#fileJob').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { $('#jText').value = await extract(f, await validate(f)); toast('Oferta leída. Revisa el texto y pulsa «Interpretar la vacante».', 's'); renderSteps(); } catch (x) { toast(x.message, 'e'); } };
+  ['cvText', 'jText'].forEach((i) => $('#' + i).addEventListener('input', renderSteps));
+
+  /* ===================== ARCHIVO ORIGINAL: Firestore (fragmentos) + caché IndexedDB ===================== */
+  const idb = () => new Promise((ok, no) => { const r = indexedDB.open('cvmatch', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const idbTx = async (m, fn) => { const d = await idb(); return new Promise((ok, no) => { const q = fn(d.transaction('f', m).objectStore('f')); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); };
+  const idbPut = (k, v) => idbTx('readwrite', (s) => s.put(v, k)), idbGet = (k) => idbTx('readonly', (s) => s.get(k)), idbDel = (k) => idbTx('readwrite', (s) => s.delete(k)), idbClear = () => idbTx('readwrite', (s) => s.clear());
+  const ab2b64 = (ab) => { const u = new Uint8Array(ab); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  const b642u8 = (b) => { const s = atob(b); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+  const MIME = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+  const CHUNK = 700000;
+  async function saveOriginal(rid, f) {
+    const b64 = ab2b64(await f.arrayBuffer()); const n = Math.ceil(b64.length / CHUNK);
+    for (let i = 0; i < n; i++) await col('resumes').doc(rid).collection('chunks').doc(String(i).padStart(3, '0')).set({ i, d: b64.slice(i * CHUNK, (i + 1) * CHUNK) });
+    await idbPut(rid, f).catch(() => {});
+    return n;
+  }
+  async function loadOriginal(rid) {
+    const cached = await idbGet(rid).catch(() => null); if (cached) return cached;
+    const r = S.resumes.find((x) => x.id === rid);
+    if (!r) throw new Error('No se encontró la hoja de vida.');
+    const s = await col('resumes').doc(rid).collection('chunks').orderBy('i').get();
+    if (!s.size || s.size !== r.chunks) throw new Error('El archivo original no está completo en tu cuenta (puede ser un análisis de la versión anterior, que lo guardaba solo en el dispositivo).');
+    const f = new File([b642u8(s.docs.map((d) => d.data().d).join(''))], r.name, { type: MIME[r.kind] || 'application/octet-stream' });
+    idbPut(rid, f).catch(() => {});
+    return f;
+  }
+  async function deleteResume(rid) {
+    const s = await col('resumes').doc(rid).collection('chunks').get();
+    await Promise.all(s.docs.map((d) => d.ref.delete()));
+    await col('resumes').doc(rid).delete(); await idbDel(rid).catch(() => {});
+  }
+
+  /* ===================== ETAPAS 2–3: INTERPRETACIÓN DE LA VACANTE ===================== */
+  function renderSteps() {
+    const st = [['HV cargada', $('#cvText').value.trim().length >= 100], ['Oferta ingresada', $('#jText').value.trim().length >= 40], ['Vacante interpretada', !!S.cur.job], ['Análisis ATS', false]];
+    $('#steps').innerHTML = st.map(([l, ok], i) => `<span class="${ok ? 'on' : ''}">${i + 1}. ${l}${ok ? ' ✓' : ''}</span>`).join('');
+  }
+  async function extractReqs(btn) {
+    const t = $('#jText').value.trim(); if (t.length < 40) return toast('Pega la descripción completa de la vacante.', 'e');
+    busy(btn, true, 'Interpretando con IA…');
+    try {
+      const r = await ai('parseJob', { jobText: t, title: $('#jTitle').value, company: $('#jCo').value });
+      S.cur.job = r; S.cur.jobText = t; S.cur.reqs = r.requirements.map((x) => ({ ...x }));
+      if (!$('#jTitle').value && r.title) $('#jTitle').value = r.title;
+      if (!$('#jCo').value && r.company) $('#jCo').value = r.company;
+      if (!$('#jLoc').value && r.location) $('#jLoc').value = r.location;
+      if (!$('#jMod').value && r.modality) { const m = ['Presencial', 'Híbrido', 'Remoto'].find((x) => nz(r.modality).includes(nz(x))); if (m) $('#jMod').value = m; }
+      renderJobCard(); renderSteps(); $('#jobCard').scrollIntoView({ behavior: 'smooth' });
+    } catch (e) { toast(e.message, 'e'); } finally { busy(btn, false); }
+  }
+  const list = (arr) => (arr?.length ? `<ul>${arr.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="small">No se identificó información.</p>');
+  function renderJobCard() {
+    const j = S.cur.job; if (!j) { $('#jobCard').classList.add('hide'); return; }
+    const opt = (vals, v, lab = (x) => x) => vals.map((x) => `<option value="${esc(x)}" ${String(x) === String(v) ? 'selected' : ''}>${esc(lab(x))}</option>`).join('');
+    $('#jobCard').classList.remove('hide');
+    $('#jobCard').innerHTML = `<div class="card">
+      <h3>4. Interpretación de la vacante — revisa y corrige antes de analizar</h3>
+      <p class="small">Cargo: <b>${esc(j.title || '—')}</b> · Nivel: ${esc(j.roleLevel || '—')} · Sector: ${esc(j.sector || '—')} · Ubicación: ${esc(j.location || '—')} · Modalidad: ${esc(j.modality || '—')}</p>
+      ${j.ambiguities?.length ? `<div class="warn"><b>Ambigüedades detectadas:</b><ul>${j.ambiguities.map((a) => `<li>${esc(a.text)} — ${esc(a.note)}</li>`).join('')}</ul></div>` : ''}
+      <p class="note">Solo los <b>requisitos de selección</b> se evalúan. Las funciones, condiciones y beneficios se muestran aparte y no afectan la puntuación. La importancia (1–3) indica cuánto pesa cada requisito para este cargo.</p>
+      <div class="tw"><table><thead><tr><th style="min-width:240px">Requisito</th><th>Categoría</th><th>Clasificación</th><th>Importancia</th><th>Detalle</th><th></th></tr></thead><tbody>
+      ${S.cur.reqs.map((r, i) => `<tr>
+        <td><input class="rq" data-i="${i}" data-f="text" value="${esc(r.text)}" aria-label="Texto del requisito ${i + 1}"></td>
+        <td><select class="rq" data-i="${i}" data-f="category" aria-label="Categoría">${opt(CATS, r.category)}</select></td>
+        <td><select class="rq" data-i="${i}" data-f="type" aria-label="Clasificación">${opt(['obligatorio', 'deseable', 'na'], r.type, (x) => (x === 'na' ? 'No aplica' : x[0].toUpperCase() + x.slice(1)))}</select></td>
+        <td><select class="rq" data-i="${i}" data-f="importance" aria-label="Importancia">${opt([3, 2, 1], r.importance, (x) => ({ 3: '3 · núcleo', 2: '2 · relevante', 1: '1 · complementario' })[x])}</select></td>
+        <td class="small">${r.years ? `Años exigidos: <b>${esc(r.years)}</b><br>` : ''}${r.ambiguous ? `<span class="badge b-parcial">Revisar</span> ${esc(r.ambiguityNote)}<br>` : ''}${r.source ? `<details><summary>Fragmento de la vacante</summary><span class="q">${esc(r.source)}</span></details>` : '<i>Agregado manualmente</i>'}${r.importanceReason ? `<br>${esc(r.importanceReason)}` : ''}</td>
+        <td><button class="btn sm sec" data-act="delReq" data-i="${i}" aria-label="Eliminar requisito ${i + 1}">✕</button></td></tr>`).join('')}
+      </tbody></table></div>
+      <p><button class="btn sm sec" data-act="addReq">+ Agregar requisito</button></p>
+      <div class="grid2">
+        <details class="card"><summary><b>Funciones y responsabilidades (${j.responsibilities.length})</b> — no se evalúan como requisitos</summary>${list(j.responsibilities)}</details>
+        <details class="card"><summary><b>Condiciones contractuales (${j.conditions.length})</b></summary>${list(j.conditions)}</details>
+        <details class="card"><summary><b>Beneficios (${j.benefits.length})</b></summary>${list(j.benefits)}</details>
+        <details class="card"><summary><b>Información corporativa (${j.corporate.length})</b></summary>${list(j.corporate)}</details>
+      </div>
+      <p><button class="btn" id="btnAnalyze" data-act="analyze">5. Analizar compatibilidad con IA</button> <span id="prog" role="status" aria-live="polite" class="small"></span></p></div>`;
+  }
+  document.addEventListener('change', (e) => {
+    const el = e.target;
+    if (el.classList.contains('rq')) { const r = S.cur.reqs[+el.dataset.i]; const f = el.dataset.f; r[f] = f === 'importance' ? +el.value : el.value; if (f === 'text') { r.years = null; r.source = r.source || ''; } }
+  });
+
+  /* ===================== ETAPA 4: ANÁLISIS ATS ===================== */
+  async function analyze(btn) {
+    const text = $('#cvText').value.trim();
+    if (!S.cur.file && !S.cur.resumeId) return toast('Carga primero una hoja de vida.', 'e');
+    if (text.length < 100) return toast('El texto de la HV es demasiado corto para analizarlo.', 'e');
+    const reqs = S.cur.reqs.filter((r) => r.text.trim());
+    if (!reqs.some((r) => r.type !== 'na')) return toast('No hay requisitos evaluables (todos están como «No aplica»).', 'e');
+    const ids = new Set(); reqs.forEach((r, i) => { if (!r.id || ids.has(r.id)) r.id = 'r' + (i + 1) + 'm'; ids.add(r.id); });
+    busy(btn, true, 'Analizando…'); const P = (m) => { const p = $('#prog'); if (p) p.textContent = m; };
+    try {
+      P('La IA está comparando cada requisito con tu hoja de vida (puede tardar 1–2 minutos)…');
+      const evalReqs = reqs.filter((r) => r.type !== 'na');
+      const cmp = await ai('compare', { resumeText: text, requirements: evalReqs, job: { title: $('#jTitle').value, roleLevel: S.cur.job.roleLevel, sector: S.cur.job.sector } });
+      const secs = C.detectSections(text);
+      let items = C.verifyItems(cmp.items, text).map((i) => ({ ...i, evidence: i.evidence.map((e) => ({ ...e, section: e.line ? C.sectionOfLine(secs, e.line) : '' })) }));
+      reqs.filter((r) => r.type === 'na').forEach((r) => items.push({ id: r.id, status: 'no_aplica', evidence: [], justification: 'Marcado como «No aplica» por el usuario; no se evalúa.', missing: '', recommendation: '', equivalence: null, evidenceQuality: 'ninguna', humanValidation: false }));
+      const metrics = C.computeMetrics(reqs, items);
+      P('Guardando en tu cuenta…');
+      let rid = S.cur.resumeId, name = S.cur.name;
+      if (S.cur.file) {
+        rid = col('resumes').doc().id; name = S.cur.file.name;
+        await col('resumes').doc(rid).set({ name, kind: S.cur.kind, size: S.cur.file.size, text, facts: S.cur.facts || null, chunks: 0, createdAt: ts() });
+        const n = await saveOriginal(rid, S.cur.file);
+        await col('resumes').doc(rid).update({ chunks: n });
+      }
+      const jid = col('jobs').doc().id;
+      const job = { title: $('#jTitle').value, company: $('#jCo').value, location: $('#jLoc').value, mode: $('#jMod').value, text: S.cur.jobText || $('#jText').value };
+      await col('jobs').doc(jid).set({ ...job, parsed: S.cur.job, createdAt: ts() });
+      const aid = col('analyses').doc().id;
+      await col('analyses').doc(aid).set({
+        resumeId: rid, resumeName: name, resumeText: text, jobId: jid, jobTitle: job.title, company: job.company,
+        candidate: C.numberLines(text).lines[0]?.slice(0, 80) || '',
+        job: { roleLevel: S.cur.job.roleLevel, sector: S.cur.job.sector, responsibilities: S.cur.job.responsibilities, conditions: S.cur.job.conditions, benefits: S.cur.job.benefits, corporate: S.cur.job.corporate, ambiguities: S.cur.job.ambiguities },
+        reqs, items, metrics, score: metrics.global, strengths: cmp.strengths, gaps: cmp.gaps, keywords: cmp.keywords, summary: cmp.summary,
+        facts: S.cur.facts || null, method: 'ia-v2', createdAt: ts(),
+      });
+      Object.assign(S.cur, { resumeId: rid, name, file: null }); S.sel = aid;
+      toast('Análisis completado y guardado.', 's'); P('');
+      setTimeout(() => { renderAll(); go('res'); }, 200);
+    } catch (e) { toast(e.message.includes('permission') ? fbMsg({ code: 'permission-denied' }) : e.message, 'e'); P(''); } finally { busy(btn, false); }
+  }
+
+  /* ===================== RENDER GENERAL ===================== */
+  const cur = () => S.analyses.find((a) => a.id === S.sel);
+  function ring(p) { const c = C.color(p), r = 52, L = 2 * Math.PI * r; return `<svg width="140" height="140" viewBox="0 0 140 140" role="img" aria-label="${p} por ciento"><circle cx="70" cy="70" r="${r}" fill="none" stroke="#e5eaf3" stroke-width="14"/><circle cx="70" cy="70" r="${r}" fill="none" stroke="${c}" stroke-width="14" stroke-dasharray="${(L * p) / 100} ${L}" transform="rotate(-90 70 70)" stroke-linecap="round"/><text x="70" y="78" text-anchor="middle" font-size="28" font-weight="700" fill="${c}">${p}%</text></svg>`; }
+  const pctBadge = (p) => (p == null ? '<span class="badge b-na">Sin puntaje</span>' : `<span class="badge" style="background:${C.color(p)}">${p}%</span>`);
+  function aCard(a) { return `<div class="card"><b>${esc(a.jobTitle || 'Sin cargo')}</b><br><small>${esc(a.company || '')} · ${fmtD(a.createdAt)}</small><div class="row" style="margin-top:8px;flex-wrap:nowrap">${pctBadge(a.score)}<button class="btn sm" data-act="open" data-id="${a.id}">Ver</button></div></div>`; }
+  function renderAll() { renderSteps(); renderDash(); renderRes(); renderOpt(); renderVis(); renderHist(); }
+  function renderDash() {
+    const o = S.analyses.filter((a) => a.optDoc).length;
+    $('#stats').innerHTML = [['Hojas de vida', S.resumes.length], ['Vacantes analizadas', S.jobs.length], ['Análisis realizados', S.analyses.length], ['HV optimizadas aprobadas', o]].map(([l, n]) => `<div class="card stat"><b>${n}</b>${l}</div>`).join('');
+    $('#recent').innerHTML = S.analyses.slice(0, 6).map(aCard).join('') || '<p>Aún no hay análisis. Pulsa «Nuevo análisis» para empezar.</p>';
+  }
+
+  /* ===================== ETAPA 5: RESULTADOS Y DIAGNÓSTICO ===================== */
+  function renderRes() {
+    const a = cur(); if (!a) { $('#resBody').innerHTML = '<p>Realiza o abre un análisis para ver resultados.</p>'; return; }
+    if (a.method !== 'ia-v2') { $('#resBody').innerHTML = `<div class="warn">Este análisis se hizo con la versión anterior (coincidencia de palabras, sin IA). Sus resultados no son comparables. Usa «Otra vacante» en el Historial para repetirlo con IA.</div>`; return; }
+    const m = a.metrics, byId = new Map(a.items.map((i) => [i.id, i])), k = a.keywords || {};
+    const chips = (arr, c) => (arr || []).map((x) => `<span class="${c}">${esc(typeof x === 'string' ? x : `${x.job} ≈ ${x.cv}`)}</span>`).join('') || '<small>—</small>';
+    const yrs = C.yearsOf(a.resumeText), withYears = a.reqs.filter((r) => r.years);
+    const secs = C.detectSections(a.resumeText), lines = C.numberLines(a.resumeText).lines;
+    const statCard = (title, val, sub) => `<div class="card stat"><b>${val}</b>${title}<br><small>${sub}</small></div>`;
+    $('#resBody').innerHTML = `
+    <div class="card row" style="align-items:center"><div style="flex:0 0 150px">${m.global == null ? '—' : ring(m.global)}</div>
+      <div><h3>${esc(a.jobTitle)} ${a.company ? '· ' + esc(a.company) : ''}</h3><b style="color:${C.color(m.global)}">${C.level(m.global)}</b>
+      <p class="small"><b>Cómo se calcula:</b> cada requisito pesa (3 si es obligatorio, 1 si es deseable) × su importancia para el cargo (1 complementario, 2 relevante, 3 núcleo). Cumple = 1, Cumple parcialmente = 0,5, No se evidencia = 0; «No aplica» se excluye (${m.excluded} excluido/s). Coincidencia = suma ponderada ÷ peso total. Es un indicador orientativo basado en lo que el documento demuestra: no es una probabilidad de contratación ni garantiza superar el ATS de una empresa.</p></div></div>
+    <div class="grid">
+      ${statCard('Requisitos obligatorios', `${m.mandatory.cumple}/${m.mandatory.n}`, `${m.mandatory.parcial} parciales · ${m.mandatory.no} sin evidencia · ${m.mandatory.pct ?? '—'} % ponderado`)}
+      ${statCard('Requisitos deseables', `${m.desirable.cumple}/${m.desirable.n}`, `${m.desirable.parcial} parciales · ${m.desirable.no} sin evidencia · ${m.desirable.pct ?? '—'} % ponderado`)}
+      ${statCard('Calidad de la evidencia', m.evidenceQuality == null ? '—' : m.evidenceQuality + ' %', 'Directa 100 · indirecta 60 · inferida 30')}
+      ${statCard('Requieren validación humana', m.humanValidation, 'Equivalencias o niveles que conviene revisar')}
+    </div>
+    ${m.mandatoryMissing.length ? `<div class="alert"><b>Requisitos obligatorios sin evidencia (${m.mandatoryMissing.length}):</b><ul>${m.mandatoryMissing.map((id) => `<li>${esc(a.reqs.find((r) => r.id === id)?.text)}</li>`).join('')}</ul>Esto no significa que no tengas la competencia: indica que el documento no la demuestra.</div>` : ''}
+    <div class="card"><h3>Cumplimiento por categoría</h3>${m.byCategory.map((c) => `<p style="margin:6px 0"><b>${esc(c.category)}</b> <span class="small">(${c.n} requisito/s)</span> ${c.pct ?? '—'}%<span class="bar"><i style="width:${c.pct || 0}%;background:${C.color(c.pct)}"></i></span></p>`).join('')}</div>
+    ${a.summary ? `<div class="card"><h3>Diagnóstico</h3><p>${esc(a.summary)}</p><div class="grid2"><div><h4>Fortalezas</h4>${(a.strengths || []).map((s) => `<p>• ${esc(s.text)} ${s.lines?.length ? `<span class="small">(L${s.lines.join(', L')})</span>` : ''}</p>`).join('') || '—'}</div><div><h4>Brechas</h4>${(a.gaps || []).map((g) => `<p>• ${esc(g.text)}</p>`).join('') || '—'}</div></div></div>` : ''}
+    <div class="card"><h3>Evaluación por requisito</h3><div class="tw"><table><thead><tr><th>Requisito</th><th>Clasif.</th><th>Estado</th><th>Evidencia en la HV</th><th>Justificación</th><th>Qué falta / recomendación</th></tr></thead><tbody>
+    ${a.reqs.map((r) => { const i = byId.get(r.id) || {}; const s = ST[i.status] || ['—', 'b-na'];
+      return `<tr><td>${esc(r.text)}${r.years ? `<br><span class="small">Años exigidos: ${esc(r.years)}</span>` : ''}</td>
+      <td class="small">${r.type === 'na' ? 'No aplica' : esc(r.type)}<br>${esc(r.category)}<br>importancia ${esc(r.importance)}</td>
+      <td><span class="badge ${s[1]}">${s[0]}</span>${i.humanValidation ? `<br><span class="badge b-info" title="${esc(i.humanValidationReason || '')}">Validar</span>` : ''}${i.evidenceQuality && i.status !== 'no_evidencia' && i.status !== 'no_aplica' ? `<br><span class="small">Evidencia ${esc(i.evidenceQuality)}</span>` : ''}</td>
+      <td>${(i.evidence || []).map((e) => `<span class="q">«${esc(e.quote)}»</span><span class="small">${e.line ? `Línea ${e.line}` : ''}${e.section ? ` · ${esc(e.section)}` : ''}</span>`).join('') || '—'}</td>
+      <td>${esc(i.justification)}${i.equivalence ? `<p class="small"><b>Equivalencia:</b> «${esc(i.equivalence.jobTerm)}» ≈ «${esc(i.equivalence.cvTerm)}». ${esc(i.equivalence.rationale)}</p>` : ''}${i.verifiedNote ? `<p class="small" style="color:var(--bad)">${esc(i.verifiedNote)}</p>` : ''}${i.humanValidation && i.humanValidationReason ? `<p class="small"><b>Validar:</b> ${esc(i.humanValidationReason)}</p>` : ''}</td>
+      <td>${i.missing ? `<b>Falta:</b> ${esc(i.missing)}<br>` : ''}${i.recommendation ? `<b>Recomendación:</b> ${esc(i.recommendation)}` : ''}${!i.missing && !i.recommendation ? '—' : ''}</td></tr>`; }).join('')}
+    </tbody></table></div></div>
+    ${withYears.length ? `<div class="card"><h3>Verificación automática de años</h3><p>Cálculo por rangos de fechas encontrados en la HV (sin solapamientos): <b>~${yrs.years} años</b> en ${yrs.ranges} rango(s). Requisitos con años explícitos: ${withYears.map((r) => `${esc(r.text)} (${esc(r.years)})`).join('; ')}.</p><p class="small">Este cálculo no distingue experiencia general de específica; contrástalo con la justificación de cada requisito.</p></div>` : ''}
+    <div class="card"><h3>Palabras clave</h3><p><b>Presentes</b></p><div class="chips">${chips(k.present, 'f')}</div><p><b>Ausentes</b></p><div class="chips">${chips(k.missing, 'm')}</div><p><b>Equivalencias reconocidas</b></p><div class="chips">${chips(k.equivalent, 'w')}</div>
+      <p class="note">Solo incorpora una palabra clave si realmente posees esa competencia o experiencia.</p></div>
+    <details class="card"><summary><b>Funciones, condiciones y beneficios de la vacante</b> (no evaluados como requisitos)</summary><div class="grid2"><div><h4>Funciones</h4>${list(a.job?.responsibilities)}</div><div><h4>Condiciones</h4>${list(a.job?.conditions)}<h4>Beneficios</h4>${list(a.job?.benefits)}</div></div></details>
+    <details class="card"><summary><b>Estructura detectada en la HV</b> (para ubicar evidencias)</summary>${secs.map((s) => `<p><b>${esc(s.name)}</b> <span class="small">líneas ${s.start}–${s.end}</span><br><small style="white-space:pre-wrap">${esc(lines.slice(s.start - 1, s.end).join('\n').slice(0, 600))}</small></p>`).join('')}</details>
+    <p class="row"><button class="btn" data-act="goOpt">Ir a optimización</button><button class="btn sec" data-act="dlAts" data-id="${a.id}">Descargar informe ATS (PDF)</button></p>`;
+  }
+
+  /* ===================== ETAPAS 6–8: OPTIMIZACIÓN, REVISIÓN Y DOCUMENTO ===================== */
+  const decOf = (a) => a.optimization?.decisions || {};
+  const composed = (a) => C.composeDocument(a.optimization.result, decOf(a));
+  function docHtml(doc, markPending = true) {
+    const mk = (t) => (markPending ? esc(t).replace(/\[COMPLETAR[^\]]*\]/gi, (m) => `<mark class="pending">${m}</mark>`) : esc(t));
+    return `<div class="doc"><div style="font-size:22px;font-weight:700;color:var(--navy)">${esc(doc.name)}</div><div class="small">${esc(doc.contact.join(' | '))}</div>${doc.headline ? `<div style="font-weight:600;color:var(--navy2);margin-top:4px">${mk(doc.headline)}</div>` : ''}
+      ${doc.sections.map((s) => { let html = `<h5>${esc(s.heading.toUpperCase())}</h5>`, inList = false;
+        s.blocks.forEach((b) => { if (b.kind === 'bullet') { if (!inList) { html += '<ul>'; inList = true; } html += `<li>${mk(b.text)}</li>`; } else { if (inList) { html += '</ul>'; inList = false; } html += `<div class="${b.kind === 'entry' ? 'e' : b.kind === 'subentry' ? 's' : ''}">${mk(b.text)}</div>`; } });
+        return html + (inList ? '</ul>' : ''); }).join('')}</div>`;
+  }
+  function renderOpt() {
+    const a = cur(); if (!a) { $('#optBody').innerHTML = '<p>Abre un análisis primero.</p>'; return; }
+    if (a.method !== 'ia-v2') { $('#optBody').innerHTML = '<div class="warn">Este análisis es de la versión anterior; repítelo con IA para optimizar.</div>'; return; }
+    if (!a.optimization) {
+      $('#optBody').innerHTML = `<div class="card"><p>La IA revisará todos los apartados de tu hoja de vida frente a <b>${esc(a.jobTitle)}</b> y propondrá una versión completa con cada cambio justificado.</p>
+      <div class="note">Nunca se inventan empleos, títulos, fechas, cifras ni habilidades. Lo que requiera un dato que no está en tu HV aparece como «[COMPLETAR: …]» y debes confirmarlo o editarlo antes de exportar. Tu archivo original no se modifica.</div>
+      <button class="btn" data-act="genOpt">Generar propuesta de optimización integral</button></div>`;
+      return;
+    }
+    const O = a.optimization.result, D = decOf(a), ch = O.changes;
+    const st = (c) => D[c.id]?.state || '';
+    const counts = { ok: ch.filter((c) => st(c) === 'ok').length, no: ch.filter((c) => st(c) === 'no').length };
+    const secsList = [...new Set(ch.map((c) => c.section))];
+    const F = S.optFilter;
+    const shown = ch.filter((c) => (!F.sec || c.section === F.sec) && (!F.st || (F.st === 'pend' ? !st(c) : F.st === 'conf' ? c.needsConfirmation : st(c) === F.st)));
+    const doc = composed(a), cov = C.coverage(a.resumeText, doc), markers = C.pendingMarkers(doc);
+    const approvedStale = a.optDoc && a.optHash !== C.hashText(C.docToText(doc));
+    const card = (c) => { const d = D[c.id] || {}; const s = st(c); const editing = S.editing === c.id; const req = c.requirementIds.map((id) => a.reqs.find((r) => r.id === id)?.text).filter(Boolean);
+      return `<div class="card" id="ch-${esc(c.id)}"><div class="row" style="justify-content:space-between"><div><b>${esc(c.section)}</b> · <span class="badge b-info">${esc(c.type)}</span> ${s === 'ok' ? '<span class="badge b-ok">Aceptado</span>' : s === 'no' ? '<span class="badge b-no">Rechazado</span>' : '<span class="badge b-na">Pendiente</span>'} ${c.applied === false ? '<span class="badge b-parcial" title="La IA no lo ubicó en el documento">Solo recomendación</span>' : ''}</div></div>
+        <div class="diff" style="margin-top:8px"><div class="o"><b>Original</b>\n${esc(c.original) || '(adición: no existía)'}</div><div class="p"><b>Propuesto${d.text != null ? ' (editado por ti)' : ''}</b>\n${editing ? `<textarea id="edit-${esc(c.id)}" aria-label="Editar texto propuesto" style="min-height:90px">${esc(d.text ?? c.proposed)}</textarea>` : (esc(d.text ?? c.proposed).replace(/\[COMPLETAR[^\]]*\]/gi, (m) => `<mark class="pending">${m}</mark>`) || '(eliminación)')}</div></div>
+        <p class="small"><b>Motivo:</b> ${esc(c.reason)}${c.justification ? ` · <b>Justificación:</b> ${esc(c.justification)}` : ''}${req.length ? `<br><b>Responde a:</b> ${req.map(esc).join('; ')}` : ''}</p>
+        ${c.needsConfirmation ? `<div class="warn"><b>Requiere tu confirmación.</b> ${esc(c.pendingInfo || 'Incluye información que no está demostrada en tu HV.')}<br><label style="font-weight:400"><input type="checkbox" data-act="confirmS" data-id="${esc(c.id)}" ${d.confirmed ? 'checked' : ''}> Confirmo que esta información es verdadera y puedo demostrarla (si hay «[COMPLETAR]», edítalo con el dato real).</label></div>` : ''}
+        <p class="row">${editing ? `<button class="btn sm ok" data-act="saveEdit" data-id="${esc(c.id)}">Guardar y aceptar</button><button class="btn sm sec" data-act="cancelEdit">Cancelar</button>` : `<button class="btn sm ok" data-act="sug" data-id="${esc(c.id)}" data-v="ok">Aceptar</button><button class="btn sm sec" data-act="sug" data-id="${esc(c.id)}" data-v="no">Rechazar</button><button class="btn sm sec" data-act="editS" data-id="${esc(c.id)}">Editar</button>`}</p></div>`; };
+    $('#optBody').innerHTML = `
+    <div class="card"><div class="row"><div><b>${ch.length}</b> cambios propuestos · <b style="color:var(--ok)">${counts.ok}</b> aceptados · <b style="color:var(--bad)">${counts.no}</b> rechazados · <b>${ch.length - counts.ok - counts.no}</b> pendientes · <b>${ch.filter((c) => c.needsConfirmation).length}</b> requieren confirmación</div></div>
+      <p class="row"><button class="btn sm ok" data-act="acceptAll">Aceptar todos</button><button class="btn sm sec" data-act="rejectAll">Rechazar todos</button><button class="btn sm sec" data-act="genOpt">Regenerar propuesta</button>
+      <span><label for="fSec" class="small" style="margin:0">Sección</label><select id="fSec">${['', ...secsList].map((x) => `<option value="${esc(x)}" ${F.sec === x ? 'selected' : ''}>${x ? esc(x) : 'Todas'}</option>`).join('')}</select></span>
+      <span><label for="fSt" class="small" style="margin:0">Estado</label><select id="fSt">${[['', 'Todos'], ['pend', 'Pendientes'], ['ok', 'Aceptados'], ['no', 'Rechazados'], ['conf', 'Requieren confirmación']].map(([v, l]) => `<option value="${v}" ${F.st === v ? 'selected' : ''}>${l}</option>`).join('')}</select></span></p>
+      <p class="small">Los cambios pendientes o rechazados conservan el texto original en el documento final. «Aceptar todos» no acepta los que requieren confirmación hasta que los confirmes.</p></div>
+    ${O.sectionOrderChange ? `<div class="card"><b>Reorganización de secciones</b> ${D.__order?.state === 'no' ? '<span class="badge b-no">Rechazada (orden original)</span>' : '<span class="badge b-ok">Aplicada</span>'}<p class="small">${esc(O.sectionOrderChange.reason)}</p><button class="btn sm sec" data-act="toggleOrder">${D.__order?.state === 'no' ? 'Usar el orden propuesto' : 'Mantener el orden original'}</button></div>` : ''}
+    ${O.notes?.length ? `<div class="note">${O.notes.map(esc).join('<br>')}</div>` : ''}
+    ${shown.map(card).join('') || '<p>No hay cambios con ese filtro.</p>'}
+    ${cov.length ? `<div class="warn"><b>Contenido del original que no aparece en la versión final (${cov.length}):</b> revisa que no se haya perdido información relevante.<ul>${cov.slice(0, 15).map((c) => `<li>L${c.line}: ${esc(c.text)}</li>`).join('')}</ul></div>` : '<p class="small">✓ Todo el contenido significativo del original está representado en la versión final.</p>'}
+    ${markers.length ? `<div class="alert"><b>Marcadores sin completar en cambios aceptados (${markers.length}):</b> edítalos con el dato real o rechaza esos cambios antes de aprobar.<ul>${markers.map((m) => `<li>${esc(m.where)}: ${esc(m.marker)}</li>`).join('')}</ul></div>` : ''}
+    <div class="card"><h3>Documento completo</h3><p class="row"><button class="btn sec" data-act="optView" data-v="preview">${S.optView === 'preview' ? 'Ocultar vista previa' : 'Vista previa de la HV optimizada'}</button><button class="btn sec" data-act="optView" data-v="compare">${S.optView === 'compare' ? 'Ocultar comparación' : 'Comparar original y optimizada'}</button><button class="btn" data-act="approve">Aprobar versión final</button></p>
+      ${S.optView === 'preview' ? docHtml(doc) : ''}
+      ${S.optView === 'compare' ? `<p class="small"><span style="background:#fde2e4">rojo</span> = solo en el original · <span style="background:#dcf5e3">verde</span> = solo en la optimizada</p><div class="cmpv">${C.lineDiff(C.numberLines(a.resumeText).lines, C.docToText(doc).split('\n')).map((d) => (d.op === '=' ? `<div>  ${esc(d.a)}</div>` : d.op === '-' ? `<div class="del">− ${esc(d.a)}</div>` : `<div class="add">+ ${esc(d.b)}</div>`)).join('')}</div>` : ''}
+      ${a.optDoc ? `<div class="${approvedStale ? 'warn' : 'note'}" style="margin-top:12px">${approvedStale ? '<b>Hay decisiones posteriores a la última aprobación.</b> Vuelve a aprobar para que las descargas las incluyan.<br>' : ''}Versión aprobada: <b>${esc(a.optName)}</b> (${fmtD(a.approvedAt)}).
+        <p class="row"><button class="btn" data-act="dlDocx" data-id="${a.id}">Descargar DOCX</button><button class="btn sec" data-act="dlPdf" data-id="${a.id}">Descargar PDF</button><button class="btn sec" data-act="dlO" data-id="${a.id}">Descargar original</button></p></div>` : ''}
+      <p id="optMsg" role="status" class="small"></p></div>`;
+    $('#fSec').onchange = (e) => { S.optFilter.sec = e.target.value; renderOpt(); };
+    $('#fSt').onchange = (e) => { S.optFilter.st = e.target.value; renderOpt(); };
+    if (S.editing) $('#edit-' + CSS.escape(S.editing))?.focus();
+  }
+  async function genOpt(btn) {
+    const a = cur();
+    if (a.optimization && !(await dialog('<p>Se generará una propuesta nueva y se perderán tus decisiones actuales sobre los cambios. La versión aprobada (si existe) se conserva hasta que apruebes otra. ¿Continuar?</p>', { yes: 'Regenerar' }))) return;
+    busy(btn, true, 'La IA está revisando toda la HV (1–3 min)…');
+    try {
+      const r = await ai('optimize', { resumeText: a.resumeText, job: { title: a.jobTitle, company: a.company, requirements: a.reqs.filter((x) => x.type !== 'na'), responsibilities: a.job?.responsibilities || [] }, analysis: a.items.map((i) => ({ id: i.id, status: i.status, missing: i.missing })) });
+      await col('analyses').doc(a.id).update({ optimization: { result: r, decisions: {}, createdAt: ts() } });
+      S.editing = null; S.optFilter = { sec: '', st: '' };
+      toast(`Propuesta lista: ${r.changes.length} cambios para revisar.`, 's');
+    } catch (e) { toast(e.message, 'e'); } finally { busy(btn, false); }
+  }
+  const setDec = (id, d) => col('analyses').doc(S.sel).update({ ['optimization.decisions.' + id]: { ...d, at: Date.now() } }).catch((e) => toast(fbMsg(e), 'e'));
+  function sug(id, v) {
+    const a = cur(), c = a.optimization.result.changes.find((x) => x.id === id), d = decOf(a)[id] || {};
+    if (v === 'ok' && c.needsConfirmation && !d.confirmed) { toast('Marca primero la casilla de confirmación de este cambio.', 'e'); $('#ch-' + CSS.escape(id))?.scrollIntoView({ block: 'center' }); return; }
+    if (v === 'ok' && C.PLACEHOLDER.test(d.text ?? c.proposed)) { toast('Edita el texto y reemplaza «[COMPLETAR…]» por el dato real antes de aceptarlo.', 'e'); return; }
+    setDec(id, { ...d, state: v });
+  }
+  async function bulk(v) {
+    const a = cur(), D = decOf(a), upd = {}; let skipped = 0;
+    a.optimization.result.changes.forEach((c) => {
+      const d = D[c.id] || {};
+      if (v === 'ok' && ((c.needsConfirmation && !d.confirmed) || C.PLACEHOLDER.test(d.text ?? c.proposed))) { skipped++; return; }
+      upd['optimization.decisions.' + c.id] = { ...d, state: v, at: Date.now() };
+    });
+    if (Object.keys(upd).length) await col('analyses').doc(a.id).update(upd).catch((e) => toast(fbMsg(e), 'e'));
+    toast(v === 'ok' ? `Cambios aceptados.${skipped ? ` ${skipped} quedaron pendientes porque requieren tu confirmación o completar datos.` : ''}` : 'Todos los cambios fueron rechazados; el documento conserva el texto original.', 's');
+  }
+  async function approve(btn) {
+    const a = cur(), doc = composed(a), markers = C.pendingMarkers(doc);
+    if (markers.length) return toast(`Hay ${markers.length} marcador(es) «[COMPLETAR]» en cambios aceptados. Edítalos o recházalos.`, 'e');
+    const D = decOf(a), pend = a.optimization.result.changes.filter((c) => !D[c.id]?.state).length;
+    const ok = await dialog(`<h3>Revisión final</h3>${pend ? `<p class="warn">${pend} cambio(s) siguen pendientes: en esos puntos se conserva el texto original.</p>` : ''}<div style="max-height:55vh;overflow:auto">${docHtml(doc)}</div><p>¿Apruebas esta versión? Podrás descargarla en DOCX y PDF. Tu archivo original no se modifica.</p>`, { yes: 'Aprobar versión', yesClass: 'btn ok' });
+    if (!ok) return;
+    busy(btn, true, 'Guardando…');
+    try {
+      const fn = `HV_optimizada_${(a.jobTitle || 'vacante').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '_').slice(0, 50)}_${new Date().toISOString().slice(0, 10)}.docx`;
+      await col('analyses').doc(a.id).update({ optDoc: doc, optHash: C.hashText(C.docToText(doc)), optName: fn, approvedAt: ts() });
+      toast('Versión aprobada. Ya puedes descargarla.', 's');
+    } catch (e) { toast(fbMsg(e), 'e'); } finally { busy(btn, false); }
+  }
+
+  /* ===================== ETAPA 10: EXPORTACIÓN CON VERIFICACIÓN ===================== */
+  function dl(blob, name) { const u = URL.createObjectURL(blob), l = document.createElement('a'); l.href = u; l.download = name; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+  async function verifyDocx(blob, mustContain) {
+    if (!window.mammoth) return; // sin mammoth no se puede releer; se informa al usuario abajo
+    const r = await mammoth.extractRawText({ arrayBuffer: await blob.arrayBuffer() });
+    if (mustContain && !nz(r.value).includes(nz(mustContain))) throw new Error('El DOCX generado no pasó la verificación de lectura.');
+  }
+  async function verifyPdf(blob, mustContain) {
+    const pdf = await pdfjsLib.getDocument({ data: await blob.arrayBuffer() }).promise;
+    if (!pdf.numPages) throw new Error('El PDF generado no tiene páginas.');
+    if (mustContain) { const t = (await (await pdf.getPage(1)).getTextContent()).items.map((i) => i.str).join(' '); if (!nz(t).includes(nz(mustContain).split(' ')[0])) throw new Error('El PDF generado no pasó la verificación de lectura.'); }
+    return pdf.numPages;
+  }
+  const findA = (id) => S.analyses.find((x) => x.id === id);
+  async function dlDocx(btn, d) {
+    const a = findA(d.id); if (!a?.optDoc) return toast('Primero aprueba la versión final en «Optimización».', 'e');
+    busy(btn, true, 'Generando…');
+    try { const blob = await exp().buildDocx(a.optDoc); await verifyDocx(blob, a.optDoc.sections[0]?.heading); dl(blob, a.optName); toast('DOCX generado y verificado.', 's'); }
+    catch (e) { toast('No se pudo generar el DOCX: ' + e.message, 'e'); } finally { busy(btn, false); }
+  }
+  async function dlPdf(btn, d) {
+    const a = findA(d.id); if (!a?.optDoc) return toast('Primero aprueba la versión final en «Optimización».', 'e');
+    busy(btn, true, 'Generando…');
+    try { const blob = exp().buildPdf(a.optDoc); const n = await verifyPdf(blob, a.optDoc.name); dl(blob, a.optName.replace(/\.docx$/, '.pdf')); toast(`PDF generado y verificado (${n} página/s).`, 's'); }
+    catch (e) { toast('No se pudo generar el PDF: ' + e.message, 'e'); } finally { busy(btn, false); }
+  }
+  async function dlAts(btn, d) {
+    const a = findA(d.id); if (a?.method !== 'ia-v2') return toast('Este análisis no tiene informe disponible.', 'e');
+    busy(btn, true, 'Generando…');
+    try { const blob = exp().atsReport({ ...a, dateLabel: fmtD(a.createdAt) }, a.metrics); await verifyPdf(blob, 'Informe'); dl(blob, `Informe_ATS_${(a.jobTitle || 'vacante').replace(/\W+/g, '_')}.pdf`); toast('Informe ATS generado.', 's'); }
+    catch (e) { toast('No se pudo generar el informe: ' + e.message, 'e'); } finally { busy(btn, false); }
+  }
+  async function dlVis(btn, d) {
+    const a = findA(d.id); if (!a?.visual) return toast('Primero ejecuta el análisis visual.', 'e');
+    busy(btn, true, 'Generando…');
+    try { const blob = exp().visualReport(a); await verifyPdf(blob, 'Informe'); dl(blob, `Informe_visual_${(a.resumeName || 'hv').replace(/\W+/g, '_')}.pdf`); toast('Informe visual generado.', 's'); }
+    catch (e) { toast('No se pudo generar el informe: ' + e.message, 'e'); } finally { busy(btn, false); }
+  }
+  async function dlO(btn, d) {
+    const a = findA(d.id); busy(btn, true, 'Descargando…');
+    try { const f = await loadOriginal(a.resumeId); dl(f, a.resumeName); } catch (e) { toast(e.message, 'e'); } finally { busy(btn, false); }
+  }
+
+  /* ===================== ETAPA 9: PRESENTACIÓN VISUAL ===================== */
+  async function runVis(btn, d) {
+    const a = cur(), which = d.v; busy(btn, true, 'Renderizando páginas…');
+    try {
+      let rendered;
+      if (which === 'original') {
+        const f = await loadOriginal(a.resumeId); const buf = await f.arrayBuffer();
+        rendered = /\.pdf$/i.test(f.name) ? await CVRender.renderPdf(buf) : await CVRender.renderDocx(buf);
+      } else {
+        if (!a.optDoc) throw new Error('Primero aprueba la versión optimizada.');
+        rendered = await CVRender.renderPdf(await exp().buildPdf(a.optDoc).arrayBuffer());
+      }
+      S.thumbs[a.id + (which === 'original' ? 'original' : 'optimized')] = rendered.pages.map((p) => 'data:image/jpeg;base64,' + p.b64);
+      busy(btn, false); busy(btn, true, 'La IA está evaluando las páginas…');
+      const facts = which === 'original' ? a.facts : { formato: 'PDF generado por CVMatch', columnas: 1, tablas: 0, fuente: 'Helvetica' };
+      const v = await ai('visual', { images: rendered.pages.map((p) => p.b64), facts, metrics: rendered.pages.map((p) => p.metrics), label: which === 'original' ? 'original' : 'optimizada', renderMethod: rendered.method, totalPages: rendered.totalPages });
+      await col('analyses').doc(a.id).update({ ['visual.' + (which === 'original' ? 'original' : 'optimized')]: { ...v, renderMethod: rendered.method, pages: rendered.pages.length, totalPages: rendered.totalPages, metrics: rendered.pages.map((p) => p.metrics), at: Date.now() } });
+      toast('Análisis visual completado.', 's');
+    } catch (e) { toast(e.message, 'e'); } finally { busy(btn, false); }
+  }
+  function visBlock(a, key, title) {
+    const v = a.visual?.[key], th = S.thumbs[a.id + (key === 'optimized' ? 'optimized' : 'original')];
+    const imp = (x) => ({ alto: 'b-no', medio: 'b-parcial', bajo: 'b-info', ninguno: 'b-na' }[x] || 'b-na');
+    const prio = { alta: 0, media: 1, baja: 2 };
+    const btn = `<button class="btn ${v ? 'sec' : ''}" data-act="runVis" data-v="${key === 'optimized' ? 'optimizada' : 'original'}">${v ? 'Repetir' : 'Analizar'} ${key === 'optimized' ? 'versión optimizada' : 'documento original'}</button>`;
+    if (!v) return `<div class="card"><h3>${title}</h3><p class="small">${key === 'optimized' ? (a.optDoc ? 'Se generará el PDF de la versión aprobada, se renderizará y se evaluará.' : 'Disponible cuando apruebes la versión optimizada.') : 'Se renderizan hasta 3 páginas del archivo original y la IA las examina junto con su estructura y métricas de píxeles.'}</p>${key === 'optimized' && !a.optDoc ? '' : btn}</div>`;
+    return `<div class="card"><h3>${title}: <span style="color:${C.color(v.score)}">${v.score}/100</span></h3>
+      <p class="small"><b>Inspección:</b> ${esc(v.renderMethod)} · ${v.pages} de ${v.totalPages} página(s) examinadas${v.totalPages > v.pages ? ' (las demás no se inspeccionaron visualmente)' : ''}.</p>
+      ${th ? `<div class="thumbs">${th.map((s, i) => `<img src="${s}" alt="Página ${i + 1} renderizada">`).join('')}</div>` : ''}
+      <p>${esc(v.summary)}</p>
+      ${v.strengths?.length ? `<h4>Fortalezas</h4><ul>${v.strengths.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${v.problems?.length ? `<h4>Problemas detectados</h4><div class="tw"><table><thead><tr><th>Prioridad</th><th>Problema</th><th>Ubicación</th><th>Tipo</th><th>Legibilidad</th><th>ATS</th><th>Recomendación</th></tr></thead><tbody>${[...v.problems].sort((x, y) => prio[x.priority] - prio[y.priority]).map((p) => `<tr><td><span class="badge ${p.priority === 'alta' ? 'b-no' : p.priority === 'media' ? 'b-parcial' : 'b-info'}">${esc(p.priority)}</span></td><td>${esc(p.issue)}<br><span class="small">Base: ${esc(p.basis)}</span></td><td>${esc(p.location)}</td><td>${p.category === 'ats' ? '<b>ATS</b>' : esc(p.category)}</td><td><span class="badge ${imp(p.legibilityImpact)}">${esc(p.legibilityImpact)}</span></td><td><span class="badge ${imp(p.atsImpact)}">${esc(p.atsImpact)}</span></td><td>${esc(p.recommendation)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${v.aspects?.length ? `<details><summary><b>Evaluación por aspecto (${v.aspects.length})</b></summary><table><tbody>${v.aspects.map((x) => `<tr><td>${esc(x.aspect)}</td><td><span class="badge ${{ bien: 'b-ok', mejorable: 'b-parcial', problema: 'b-no' }[x.rating] || 'b-na'}">${esc(x.rating)}</span></td><td>${esc(x.assessment)}</td></tr>`).join('')}</tbody></table></details>` : ''}
+      ${v.notEvaluable?.length ? `<div class="note"><b>No evaluable:</b> ${v.notEvaluable.map((x) => `${esc(x.aspect)} (${esc(x.reason)})`).join('; ')}</div>` : ''}
+      <details><summary>Métricas medidas sobre los píxeles</summary><pre class="small" style="white-space:pre-wrap">${esc(JSON.stringify(v.metrics, null, 1))}</pre></details>
+      <p>${btn}</p></div>`;
+  }
+  function renderVis() {
+    const a = cur(); if (!a) { $('#visBody').innerHTML = '<p>Abre un análisis primero.</p>'; return; }
+    $('#visBody').innerHTML = `<p class="note">Se analiza la presentación real: las páginas se renderizan en tu navegador, se miden márgenes, color, densidad y columnas sobre los píxeles, y la IA examina las imágenes. Los problemas se clasifican en <b>ATS</b> (afectan la lectura automatizada), <b>legibilidad</b> y <b>estético</b>.</p>
+      ${a.facts ? `<details class="card"><summary><b>Estructura detectada en el archivo original</b></summary><ul>${Object.entries(a.facts).map(([k, v]) => `<li>${esc(k)}: <b>${esc(Array.isArray(v) ? v.join(', ') || '—' : v ?? '—')}</b></li>`).join('')}</ul></details>` : ''}
+      <div class="grid2">${visBlock(a, 'original', 'Documento original')}${visBlock(a, 'optimized', 'Versión optimizada')}</div>
+      ${a.visual ? `<p><button class="btn sec" data-act="dlVis" data-id="${a.id}">Descargar informe visual (PDF)</button></p>` : ''}`;
+  }
+
+  /* ===================== ETAPA 11: HISTORIAL ===================== */
+  const lvl = (p) => (p == null ? '' : p >= 85 ? 'g' : p >= 70 ? 'b' : p >= 50 ? 'o' : 'r');
+  function renderHist() {
+    const q = nz($('#q').value || ''), lv = $('#fLv').value, d = $('#fDt').value;
+    const from = d ? new Date(d + 'T00:00:00') : null;
+    const L = S.analyses.filter((a) => (!q || nz((a.jobTitle || '') + ' ' + (a.company || '')).includes(q)) && (!lv || lvl(a.score) === lv) && (!from || (a.createdAt?.toDate && a.createdAt.toDate() >= from)));
+    $('#histBody').innerHTML = L.map((a) => `<div class="card"><b>${esc(a.jobTitle || 'Sin cargo')}</b> · ${esc(a.company)}<br><small>Candidato: ${esc(a.candidate || '—')}<br>${fmtD(a.createdAt)} · Original: ${esc(a.resumeName)}<br>Optimizada: ${esc(a.optName || 'no aprobada')}${a.method !== 'ia-v2' ? '<br><b>Versión anterior (sin IA)</b>' : ''}</small>
+      <p>${a.score == null ? '<span class="badge b-na">Sin puntaje</span>' : `<span class="badge" style="background:${C.color(a.score)}">${a.score}% · ${C.level(a.score)}</span>`}</p>
+      <div class="row" style="gap:6px"><button class="btn sm" data-act="open" data-id="${a.id}">Ver</button><button class="btn sm sec" data-act="dlO" data-id="${a.id}">Original</button>${a.optDoc ? `<button class="btn sm sec" data-act="dlDocx" data-id="${a.id}">DOCX</button><button class="btn sm sec" data-act="dlPdf" data-id="${a.id}">PDF</button>` : ''}${a.method === 'ia-v2' ? `<button class="btn sm sec" data-act="dlAts" data-id="${a.id}">Informe ATS</button>` : ''}<button class="btn sm sec" data-act="reuse" data-id="${a.id}">Otra vacante</button><button class="btn sm sec" data-act="cmp" data-id="${a.id}">Comparar</button><button class="btn sm red" data-act="del" data-id="${a.id}">Eliminar</button></div></div>`).join('') || '<p>No hay análisis que coincidan.</p>';
+  }
+  ['q', 'fLv', 'fDt'].forEach((i) => $('#' + i).addEventListener('input', renderHist));
+  async function delAnalysis(id) {
+    const a = findA(id);
+    await col('analyses').doc(id).delete(); await col('jobs').doc(a.jobId).delete().catch(() => {});
+    if (a.resumeId && !S.analyses.some((x) => x.id !== id && x.resumeId === a.resumeId)) await deleteResume(a.resumeId).catch(() => {});
+    if (S.sel === id) S.sel = null;
+  }
+  async function wipe() {
+    if (!(await confirmDel('Se eliminarán TODAS tus hojas de vida (incluidos los archivos originales), vacantes, análisis, versiones optimizadas y tu registro de consentimiento. Después se cerrará la sesión. ¿Continuar?'))) return;
+    try {
+      await idbClear().catch(() => {});
+      for (const r of (await col('resumes').get()).docs) await deleteResume(r.id);
+      for (const c of ['jobs', 'analyses', 'optimizations']) { const s = await col(c).get(); await Promise.all(s.docs.map((d) => d.ref.delete())); }
+      await db.collection('users').doc(S.user.uid).delete();
+      toast('Tus datos fueron eliminados.', 's'); await auth.signOut();
+    } catch (e) { toast(fbMsg(e), 'e'); }
+  }
+
+  /* ===================== ACCIONES ===================== */
+  const ACT = {
+    toggleAuth, resetPw, logout: () => auth.signOut(), goNuevo: () => go('nuevo'), goOpt: () => go('opt'),
+    pickCV: () => $('#fileCV').click(), pickJob: () => $('#fileJob').click(),
+    extractReqs: (b) => extractReqs(b), analyze: (b) => analyze(b), genOpt: (b) => genOpt(b), approve: (b) => approve(b),
+    addReq: () => { S.cur.reqs.push({ id: 'm' + Date.now().toString(36), text: '', category: 'conocimiento técnico', type: 'obligatorio', importance: 2, years: null, source: '' }); renderJobCard(); },
+    delReq: (b, d) => { S.cur.reqs.splice(+d.i, 1); renderJobCard(); },
+    sug: (b, d) => sug(d.id, d.v), acceptAll: () => bulk('ok'), rejectAll: () => bulk('no'),
+    editS: (b, d) => { S.editing = d.id; renderOpt(); }, cancelEdit: () => { S.editing = null; renderOpt(); },
+    saveEdit: (b, d) => { const t = $('#edit-' + CSS.escape(d.id)).value.trim(); const dd = decOf(cur())[d.id] || {}; if (C.PLACEHOLDER.test(t)) return toast('Reemplaza «[COMPLETAR…]» por el dato real (o elimina esa parte).', 'e'); S.editing = null; setDec(d.id, { ...dd, text: t, state: 'ok', confirmed: true }); },
+    confirmS: (b, d) => setDec(d.id, { ...(decOf(cur())[d.id] || {}), confirmed: b.checked }),
+    toggleOrder: () => setDec('__order', { state: decOf(cur()).__order?.state === 'no' ? 'ok' : 'no' }),
+    optView: (b, d) => { S.optView = S.optView === d.v ? null : d.v; renderOpt(); },
+    open: (b, d) => { S.sel = d.id; S.editing = null; renderAll(); go('res'); },
+    dlO, dlDocx, dlPdf, dlAts, dlVis, runVis,
+    reuse: (b, d) => { const a = findA(d.id); S.cur = { resumeId: a.resumeId, name: a.resumeName, facts: a.facts }; $('#cvText').value = a.resumeText || (S.resumes.find((x) => x.id === a.resumeId) || {}).text || ''; $('#cvInfo').classList.remove('hide'); $('#cvInfo').textContent = `HV guardada: ${a.resumeName}. Ingresa la nueva vacante (el análisis anterior no influye en el nuevo).`; $('#cvPrev').innerHTML = ''; ['jTitle', 'jCo', 'jLoc', 'jText'].forEach((i) => ($('#' + i).value = '')); $('#jMod').value = ''; renderJobCard(); go('nuevo'); renderSteps(); },
+    del: async (b, d) => { if (await confirmDel('¿Eliminar este análisis y sus documentos? Si la hoja de vida no se usa en otro análisis, también se elimina el archivo original. No se puede deshacer.')) try { await delAnalysis(d.id); toast('Eliminado.', 's'); } catch (e) { toast(fbMsg(e), 'e'); } },
+    cmp: (b, d) => { const a = findA(d.id), o = S.analyses.filter((x) => x.resumeId === a.resumeId && x.id !== a.id);
+      $('#cmp').innerHTML = `<div class="card"><h3>Misma HV frente a distintas vacantes</h3>${[a, ...o].map((x) => `<p>${esc(x.jobTitle)} (${esc(x.company)}) · ${fmtD(x.createdAt)}${x.metrics ? ` · obligatorios ${x.metrics.mandatory.cumple}/${x.metrics.mandatory.n}` : ''}<span class="bar"><i style="width:${x.score || 0}%;background:${C.color(x.score)}"></i></span>${x.score ?? '—'}%</p>`).join('')}${o.length ? '' : '<small>Solo hay un análisis con esta HV. Usa «Otra vacante» para añadir otro.</small>'}</div>`; $('#cmp').scrollIntoView({ behavior: 'smooth' }); },
+    wipe,
+  };
+  renderAll();
+})();
+
+</script>
 </body>
 </html>
